@@ -33,6 +33,7 @@ import org.nmrfx.chemistry.AtomSpecifier;
 import org.nmrfx.chemistry.MoleculeBase;
 import org.nmrfx.structure.chemistry.predict.RNAAttributes;
 import org.nmrfx.structure.chemistry.predict.RNAStats;
+import org.nmrfx.structure.rna.BasePairProbability;
 import org.nmrfx.structure.rna.SSLayout;
 import org.nmrfx.structure.rna.SSPredictor;
 import org.slf4j.Logger;
@@ -96,7 +97,12 @@ public class SSViewer extends Pane {
     double scrollPaneWidth;
     double scrollPaneHeight;
     double scale = 10.0;
-
+    double mouseStartX = 0.0;
+    double mouseStartY = 0.0;
+    int mouseStartRes = 0;
+    Double hingeStart = null;
+    Point2D pointA = null;
+    Point2D pointB = null;
     double superScale = 1.0;
     HashMap<Integer, NodeRecord> nodeRecordHashMap = new HashMap<>();
     RNASSViewController controller;
@@ -187,6 +193,8 @@ public class SSViewer extends Pane {
         pane.getChildren().add(infoGroup);
         pane.setOnMousePressed(e -> revertToOriginal(true));
         pane.setBackground(Background.fill(Color.WHITE));
+        pane.setOnMouseDragged(e -> dragHinge(e));
+        pane.setOnMouseReleased(e -> mouseStartRes = -1);
 
         scrollPane.setContent(pane);
         hBox.getChildren().addAll(mapPane, scrollPane);
@@ -469,7 +477,7 @@ public class SSViewer extends Pane {
     }
 
 
-    NodeRecord drawLabelledCircle(double width, String text, int fontSize, Color color, double x, double y) {
+    NodeRecord drawLabelledCircle(double width, String text, int fontSize, Color color, double x, double y, int iRes) {
         StackPane stack = new StackPane();
         Circle circle = new Circle(width / 2.0, color);
         Text textItem = new Text(text);
@@ -479,11 +487,11 @@ public class SSViewer extends Pane {
         stack.setAlignment(Pos.CENTER);     // Right-justify nodes in stack
         stack.setTranslateX(x - width / 2 + 1);
         stack.setTranslateY(y - width / 2 + 1);
-        return new NodeRecord(circle, textItem, stack, text, color, fontSize);
+        return new NodeRecord(circle, textItem, stack, text, color, fontSize, iRes);
 
     }
 
-    record NodeRecord(Circle circle, Text text, Node node, String label, Color color, int fontSize) {
+    record NodeRecord(Circle circle, Text text, Node node, String label, Color color, int fontSize, int iRes) {
     }
 
     public void selectResidue(int selectedResidue) {
@@ -501,7 +509,7 @@ public class SSViewer extends Pane {
 
                 if (ssPredictor != null) {
                     double pLimit = 0.1;
-                    for (SSPredictor.BasePairProbability bp : ssPredictor.getAllBasePairs(pLimit)) {
+                    for (BasePairProbability bp : ssPredictor.getAllBasePairs(pLimit)) {
                         int res1 = bp.r();
                         int res2 = bp.c();
                         if (selectedResidue > iRes) {
@@ -548,6 +556,18 @@ public class SSViewer extends Pane {
             selRes = -1;
             selRes2 = -1;
         }
+        showHinges();
+    }
+    void showHinges() {
+        for (var entry : nodeRecordHashMap.entrySet()) {
+            NodeRecord nodeRecord = entry.getValue();
+            Circle circle = nodeRecord.circle;
+            Text text = nodeRecord.text;
+            Color color = ssLayout.getHingeAngle(nodeRecord.iRes) != null ? nodeRecord.color : Color.GRAY;
+            circle.setFill(color);
+            text.setText(nodeRecord.label);
+            text.setFont(Font.font(nodeRecord.fontSize));
+        }
     }
 
     NodeRecord drawLabelledNode(int iRes, String resName, String text, double x, double y) {
@@ -571,7 +591,7 @@ public class SSViewer extends Pane {
         }
 
         atomMap.put(iRes + "", new AtomCoord(x, y));
-        return drawLabelledCircle(width, label, fontSize, color, x, y);
+        return drawLabelledCircle(width, label, fontSize, color, x, y, iRes);
     }
 
     Color colorCodeAtom(String resNum, String aName) {
@@ -597,7 +617,7 @@ public class SSViewer extends Pane {
         return color;
     }
 
-    Node drawAtom(String resNum, String text, double x, double y, boolean colorByActive, int active) {
+    Node drawAtom(String resNum, String text, double x, double y, boolean colorByActive, int active, int iRes) {
         double width = scale * 0.2;
         if (width < 4) {
             width = 4.0;
@@ -610,13 +630,64 @@ public class SSViewer extends Pane {
         } else {
             color = colorCodeAtom(resNum, text);
         }
-        NodeRecord nodeRecord = drawLabelledCircle(width, text, fontSize, color, x, y);
+        NodeRecord nodeRecord = drawLabelledCircle(width, text, fontSize, color, x, y,  iRes);
         nodeRecord.node().setOnMousePressed(e -> showInfo(e, resNum, text));
-
         atomMap.put(resNum + "." + "H" + text, new AtomCoord(x, y));
 
         return nodeRecord.node;
     }
+
+    void setupHingeStart(MouseEvent e, int finalIRes) {
+        mouseStartX = e.getSceneX();
+        mouseStartY = e.getSceneY();
+        mouseStartRes = finalIRes;
+        int bp = basePairAtoms[mouseStartRes];
+        hingeStart = ssLayout.getHingeAngle(mouseStartRes);
+        if ((bp != -1) && (hingeStart != null)) {
+            Point2D pointA1 = toXY(points.get(mouseStartRes));
+            Point2D pointB1 = toXY(points.get(bp));
+             double dX = mouseStartX - pointA1.getX();
+             double dY = mouseStartY - pointA1.getY();
+             pointB = new Point2D(mouseStartX, mouseStartY);
+             pointA = pointB1.add(dX, dY);
+        }
+    }
+
+    public static double distanceToProjectionFromB(Point2D A, Point2D B, Point2D C) {
+        // 1. Create vectors BA (direction of line) and BC (vector to point C)
+        Point2D vectorBA = A.subtract(B);
+        Point2D vectorBC = C.subtract(B);
+
+        // 2. Calculate the magnitude (length) of vector BA
+        double magnitudeBA = vectorBA.magnitude();
+
+        // Edge case: prevent division by zero if A and B are the same point
+        if (magnitudeBA == 0) {
+            throw new IllegalArgumentException("Points A and B cannot be identical; line is undefined.");
+        }
+
+        // 3. Distance = |BA · BC| / ||BA||
+        double dotProduct = vectorBA.dotProduct(vectorBC);
+        return dotProduct / magnitudeBA;
+    }
+
+
+    void dragHinge(MouseEvent mouseEvent) {
+        if ((mouseStartRes < 0) ||(hingeStart == null)) {
+            return;
+        }
+        Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
+        double delta = distanceToProjectionFromB(pointA, pointB, pointC);
+
+        double newAngle = Math.clamp(hingeStart - delta / 2.0, -30.0, 30.0);
+        newAngle = Math.round(newAngle / 2.0) * 2.0;
+        ssLayout.setHingeAngle(mouseStartRes, newAngle);
+        revertToOriginal(true);
+        ssLayout.fillPairsNew();
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
+
 
     void hideInfo() {
         infoGroup.getChildren().clear();
@@ -709,6 +780,10 @@ public class SSViewer extends Pane {
     double toY(double y) {
         y = (centerY - y) * scale + paneCenterY;
         return y;
+    }
+
+    Point2D toXY(Point2D point) {
+        return new Point2D(toX(point.getX()), toY(point.getY()));
     }
 
     void fillOval() {
@@ -910,7 +985,7 @@ public class SSViewer extends Pane {
         int n = points.size();
         for (int iRes = 0; iRes < n; iRes++) {
             String resName = sequence.get(iRes);
-            String resNum = resName.substring(1);
+            String resNum = String.valueOf(iRes);
             char resChar = resName.charAt(0);
             Point2D point = points.get(iRes);
             double x1 = point.getX();
@@ -998,7 +1073,7 @@ public class SSViewer extends Pane {
                         }
                     }
 
-                    Node node = drawAtom(resNum, text, toX(x), toY(y), showActiveProp.get(), active);
+                    Node node = drawAtom(resNum, text, toX(x), toY(y), showActiveProp.get(), active, iRes);
                     group.getChildren().add(node);
                 }
             }
@@ -1063,6 +1138,7 @@ public class SSViewer extends Pane {
             int finalIRes = iRes;
             group.getChildren().add(nodeRecord.node);
             nodeRecord.node.setOnMousePressed(e -> {
+                setupHingeStart(e, finalIRes);
                 if (e.isPopupTrigger() || e.isControlDown() || e.isSecondaryButtonDown()  && (selRes != -1)) {
                     showNodeMenu(e, nodeRecord, finalIRes);
                 } else if (e.isPrimaryButtonDown()) {
@@ -1070,6 +1146,7 @@ public class SSViewer extends Pane {
                 }
                 e.consume();
             });
+
             nodeRecordHashMap.put(iRes, nodeRecord);
             iRes++;
         }

@@ -10,7 +10,7 @@ import org.python.util.PythonInterpreter;
 import static org.nmrfx.analyst.gui.molecule3D.StructureCalculator.StructureMode.*;
 
 public class StructureCalculator {
-    public enum StructureMode {INIT, NUCLEIC_ACID, REFINE, CFF, ANNEAL, FULL}
+    public enum StructureMode {INIT, NUCLEIC_ACID, REFINE, CFF, ANNEAL, FULL, NONDERIV}
 
     MolSceneController controller;
     private final StructureCalculatorService structureCalculatorService = new StructureCalculatorService();
@@ -96,6 +96,9 @@ public class StructureCalculator {
         } else if (mode == CFF) {
             scriptB.append("refiner.initAnneal(data)\n");
             scriptB.append("refiner.refine(refiner.dOpt,'cff')\n");
+        }  else if (mode == NONDERIV) {
+            scriptB.append("refiner.initAnneal(data)\n");
+            scriptB.append("refiner.refineNonDeriv()");
         } else if (mode == FULL) {
             scriptB.append("refiner.anneal(refiner.dOpt)\n");
         }

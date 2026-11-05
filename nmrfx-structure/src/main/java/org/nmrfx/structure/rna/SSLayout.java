@@ -20,10 +20,7 @@ import org.nmrfx.structure.chemistry.Molecule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 public class SSLayout implements MultivariateFunction {
 
@@ -56,6 +53,8 @@ public class SSLayout implements MultivariateFunction {
     int nLoops = 0;
     List<List<String>> sequences;
     public static final RandomGenerator DEFAULT_RANDOMGENERATOR = new MersenneTwister(1);
+
+    private Map<Integer, Double> hingeAngles = new HashMap<>();
 
     public record BasePairRecord(int start, int end, int level) {
         public boolean isPaired() {
@@ -378,6 +377,7 @@ public class SSLayout implements MultivariateFunction {
     List<Integer> analyzeHelix(int startI, int startJ) {
         List<Integer> loopBPList = new ArrayList<>();
         int j = startJ;
+        double deltaAngle = hingeAngles.computeIfAbsent(startI + 1, k -> new Double(0.0));
         for (int i = startI; i <= startJ; i++) {
             if (nSet >= nNuc) {
                 break;
@@ -386,7 +386,8 @@ public class SSLayout implements MultivariateFunction {
                 if (coordsSet[i + 1]) {
                     break;
                 }
-                setHelixCoords(i + 1, j - 1);
+
+                setHelixCoords(i + 1, j - 1, (i != 0) && (i == startI), !basePairRecords[i+2].isPaired() || !basePairRecords[j-2].isPaired(), deltaAngle);
                 j--;
             } else {
                 Loop loop = findLoop(i, loopBPList);
@@ -419,20 +420,57 @@ public class SSLayout implements MultivariateFunction {
         return loop;
     }
 
-    void setHelixCoords(int i, int j) {
+    public Double getHingeAngle(int i) {
+        return hingeAngles.get(i);
+    }
+
+    public void setHingeAngle(int i, double newValue) {
+        if (hingeAngles.containsKey(i)) {
+            hingeAngles.put(i, newValue);
+        }
+    }
+
+    void setHelixCoords(int i, int j, boolean first, boolean last, double deltaAngle) {
         double ix1 = coords[0][i - 1];
         double iy1 = coords[1][i - 1];
         double jx1 = coords[0][j + 1];
         double jy1 = coords[1][j + 1];
         double dX = ix1 - jx1;
         double dY = iy1 - jy1;
+        final double deltaX1;
+        final double deltaY1;
+        final double deltaX2;
+        final double deltaY2;
+        final double angle1;
+        final double angle2;
+        //double deltaAngle = 0.0;
+        if (true || first || last) {
+            angle1 = Math.toRadians(-90 + deltaAngle);
+            angle2 = Math.toRadians(deltaAngle);
+        } else {
+            angle1 = Math.toRadians(-90.0);
+            angle2 = Math.toRadians(0.0);
+        }
+        deltaX1 = dX * Math.cos(angle1) - dY * Math.sin(angle1);
+        deltaY1 = dX * Math.sin(angle1) + dY * Math.cos(angle1);
+        deltaX2 = dX * Math.cos(angle2) - dY * Math.sin(angle2);
+        deltaY2 = dX * Math.sin(angle2) + dY * Math.cos(angle2);
+
         if (!coordsSet[i]) {
             ssClass[i] = 1;
-            setXY(i, ix1 + dY, iy1 - dX);
+            if (deltaAngle > 0.0) {
+                setXY(i, ix1 + deltaX1, iy1 + deltaY1);
+            } else {
+                setXY(i, jx1+ deltaX1 + deltaX2, jy1+deltaY1 + deltaY2);
+            }
         }
         if (!coordsSet[j]) {
             ssClass[j] = 1;
-            setXY(j, jx1 + dY, jy1 - dX);
+            if (deltaAngle > 0.0) {
+                setXY(j, ix1 + deltaX1 - deltaX2, iy1 + deltaY1 - deltaY2);
+            } else {
+                setXY(j, jx1 + deltaX1, jy1 + deltaY1);
+            }
         }
     }
 

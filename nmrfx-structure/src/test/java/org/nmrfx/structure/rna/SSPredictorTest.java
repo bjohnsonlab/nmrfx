@@ -14,9 +14,9 @@ public class SSPredictorTest {
         List<Integer> rows = new ArrayList<>();
         List<Integer> columns = new ArrayList<>();
         List<Double> values = new ArrayList<>();
-        List<SSPredictor.BasePairProbability> bps = new ArrayList<>();
+        List<BasePairProbability> bps = new ArrayList<>();
         for (int i=0;i<n;i++) {
-            SSPredictor.BasePairProbability bp = new SSPredictor.BasePairProbability(r+i, c-i, p);
+            BasePairProbability bp = new BasePairProbability(r+i, c-i, p);
             bps.add(bp);
         }
         return new SSPredictor.Extent(bps);

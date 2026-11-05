@@ -5,6 +5,7 @@ import org.jgrapht.alg.interfaces.MatchingAlgorithm;
 import org.jgrapht.alg.matching.MaximumWeightBipartiteMatching;
 import org.jgrapht.graph.DefaultWeightedEdge;
 import org.jgrapht.graph.SimpleWeightedGraph;
+import org.nmrfx.structure.rna.thermo.RnaPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tensorflow.Result;
@@ -112,13 +113,23 @@ public class SSPredictor {
         return r * nCols - (r - 1) * (r - 1 + 1) / 2 + c - d - r * (d + 1);
     }
 
-    public void predict(String rnaSequence, double threshold, boolean predictPseudoKnots, boolean requireCanonical) {
+    public void predictThermo(String rnaSequence, double threshold) {
+        this.rnaSequence = rnaSequence;
+        this.predictPseudoKnots = false;
+        this.requireCanonical = true;
+        threshold = Math.max(1.0e-32, threshold);
+        RnaPartition.PairEnergyResult result = RnaPartition.fold(rnaSequence);
+        setPredictions(rnaSequence, rnaSequence.length(), result.probabilities(), threshold);
+    }
+
+    public void predict(String rnaSequence, double threshold1, boolean predictPseudoKnots, boolean requireCanonical) {
         this.rnaSequence = rnaSequence;
         this.predictPseudoKnots = predictPseudoKnots;
         this.requireCanonical = requireCanonical;
         if (graphModel == null) {
             load();
         }
+        double threshold = Math.max(1.0e-2, threshold1);
         String rnaTokens = "AUGC";
         int nCols = 512;
         int[] tokenized = new int[nCols];
@@ -160,6 +171,38 @@ public class SSPredictor {
             }
         }
 
+    }
+
+    private void setPredictions(String rnaSequence, int seqLen,  double[][] thermoPredictions, double threshold) {
+        savedPredictions = new double[seqLen][seqLen];
+        predictions = new double[seqLen][seqLen];
+        double maxPred = 1.0e-6;
+        for (int r = 0; r < seqLen; r++) {
+            for (int c = 0;c < seqLen;c++) {
+                savedPredictions[r][c] = thermoPredictions[r][c];
+                maxPred = Math.max(maxPred, savedPredictions[r][c]);
+            }
+        }
+        double scale = 1.0;
+        if (((maxPred > 1.0e-6) && maxPred < 0.9)) {
+            scale = 0.9 / maxPred;
+        }
+        for (int r = 0; r < seqLen; r++) {
+            double sum = 0.0;
+            int imax = 0;
+            double smax = Double.NEGATIVE_INFINITY;
+            for (int c = 0;c < seqLen;c++) {
+                sum += savedPredictions[r][c];
+                if (savedPredictions[r][c] > smax) {
+                    imax = c;
+                    smax = savedPredictions[r][c];
+                }
+                savedPredictions[r][c] *= scale;
+                predictions[r][c] = savedPredictions[r][c];
+            }
+            System.out.println(r + " " + sum + " " + imax + " " + smax);
+        }
+        updateBasePairs(threshold, predictPseudoKnots, requireCanonical);
     }
 
     private void setPredictions(String rnaSequence, int seqLen, int nCols, TFloat32 tensor0, double threshold) {
@@ -205,6 +248,7 @@ public class SSPredictor {
     }
 
     public void updateBasePairs(double threshold, boolean predictPseudoKnots, boolean requireCanonical) {
+         threshold = Math.max(1.0e-2, threshold);
         this.predictPseudoKnots = predictPseudoKnots;
         this.requireCanonical = requireCanonical;
         getSavedPredictions();
@@ -247,18 +291,18 @@ public class SSPredictor {
     record Extent(List<BasePairProbability> basePairProbabilities) {
 
         boolean overlaps(Extent extent) {
-            int b1 = extent.basePairProbabilities.getFirst().r;
-            int b2 = extent.basePairProbabilities.reversed().getFirst().r;
-            int b3 = extent.basePairProbabilities.reversed().getFirst().c;
-            int b4 = extent.basePairProbabilities.getFirst().c;
+            int b1 = extent.basePairProbabilities.getFirst().r();
+            int b2 = extent.basePairProbabilities.reversed().getFirst().r();
+            int b3 = extent.basePairProbabilities.reversed().getFirst().c();
+            int b4 = extent.basePairProbabilities.getFirst().c();
             return overlaps(b1, b2, b3, b4);
         }
 
         boolean overlaps(int b1, int b2, int b3, int b4) {
-            int a1 = basePairProbabilities.getFirst().r;
-            int a2 = basePairProbabilities.reversed().getFirst().r;
-            int a3 = basePairProbabilities.reversed().getFirst().c;
-            int a4 = basePairProbabilities.getFirst().c;
+            int a1 = basePairProbabilities.getFirst().r();
+            int a2 = basePairProbabilities.reversed().getFirst().r();
+            int a3 = basePairProbabilities.reversed().getFirst().c();
+            int a4 = basePairProbabilities.getFirst().c();
 
             boolean bIna = (b1 > a2) && (b4 < a3);
             boolean aInb = (a1 > b2) && (a4 < b3);
@@ -283,38 +327,11 @@ public class SSPredictor {
         return predictions;
     }
 
-    public record BasePairProbability(int r, int c, double probability) {
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
-
-            BasePairProbability that = (BasePairProbability) o;
-            return ((r == that.r) && (c == that.c)) || ((r == that.c) && (c == that.r));
-        }
-
-        BPKey bpKey() {
-            return new BPKey(r, c);
-        }
-
-        @Override
-        public int hashCode() {
-            int result;
-            if (r < c) {
-                result = r;
-                result = 31 * result + c;
-            } else {
-                result = c;
-                result = 31 * result + r;
-            }
-            return result;
-        }
-    }
 
     public List<BasePairProbability> getAllBasePairs(double pLimit) {
         List<BasePairProbability> bps = new ArrayList<>();
         for (BasePairProbability basePairProbability : allBasePairs.values()) {
-            if (basePairProbability.probability > pLimit) {
+            if (basePairProbability.probability() > pLimit) {
                 bps.add(basePairProbability);
             }
         }
@@ -324,11 +341,11 @@ public class SSPredictor {
     Map<BasePairProbability, Integer> findCrossings(Collection<BasePairProbability> basePairs) {
         Map<BasePairProbability, Integer> crossings = new HashMap<>();
         for (BasePairProbability basePair1 : basePairs) {
-            int i1 = basePair1.r;
-            int j1 = basePair1.c;
+            int i1 = basePair1.r();
+            int j1 = basePair1.c();
             for (BasePairProbability basePair2 : basePairs) {
-                int i2 = basePair2.r;
-                int j2 = basePair2.c;
+                int i2 = basePair2.r();
+                int j2 = basePair2.c();
                 boolean cross = (i1 < i2) && (i2 < j1) && (j1 < j2);
                 addCrossing(basePair1, basePair2, cross, crossings);
             }
@@ -344,11 +361,11 @@ public class SSPredictor {
     }
 
     boolean crosses(Collection<BasePairProbability> basePairs, BasePairProbability basePair1) {
-        int i1 = basePair1.r;
-        int j1 = basePair1.c;
+        int i1 = basePair1.r();
+        int j1 = basePair1.c();
         for (BasePairProbability basePair2 : basePairs) {
-            int i2 = basePair2.r;
-            int j2 = basePair2.c;
+            int i2 = basePair2.r();
+            int j2 = basePair2.c();
             boolean cross1 = (i1 < i2) && (i2 < j1) && (j1 < j2);
             boolean cross2 = (i2 < i1) && (i1 < j2) && (j2 < j1);
             if (cross1 || cross2) {
@@ -390,8 +407,8 @@ public class SSPredictor {
         Arrays.fill(ssin, -1);
 
         for (BasePairProbability basePairProbability : basePairProbabilities) {
-            int i = basePairProbability.r;
-            int j = basePairProbability.c;
+            int i = basePairProbability.r();
+            int j = basePairProbability.c();
             ssin[i] = j;
             ssin[j] = i;
         }
@@ -483,11 +500,11 @@ public class SSPredictor {
 
     boolean hasNeighbor(BasePairProbability[] matches, BasePairProbability bp) {
         int last = predictions.length - 1;
-        boolean available = (matches[bp.r] == null) && (matches[bp.c] == null);
-        boolean neighbored = ((bp.r > 0) && (matches[bp.r - 1] != null))
-                || ((bp.r < last) && (matches[bp.r + 1] != null))
-                || ((bp.c > 0) && (matches[bp.c - 1] != null))
-                || ((bp.c < last) && (matches[bp.c + 1] != null));
+        boolean available = (matches[bp.r()] == null) && (matches[bp.c()] == null);
+        boolean neighbored = ((bp.r() > 0) && (matches[bp.r() - 1] != null))
+                || ((bp.r() < last) && (matches[bp.r() + 1] != null))
+                || ((bp.c() > 0) && (matches[bp.c() - 1] != null))
+                || ((bp.c() < last) && (matches[bp.c() + 1] != null));
         return available && neighbored;
     }
 
@@ -496,8 +513,8 @@ public class SSPredictor {
         BasePairProbability[] matches = new BasePairProbability[predictions.length];
         for (BasePairProbability basePairProbability : basePairProbabilities) {
             bps.put(basePairProbability.bpKey(), basePairProbability);
-            matches[basePairProbability.r] = basePairProbability;
-            matches[basePairProbability.c] = basePairProbability;
+            matches[basePairProbability.r()] = basePairProbability;
+            matches[basePairProbability.c()] = basePairProbability;
         }
         List<BasePairProbability> extras = new ArrayList<>();
         for (var entry : allBasePairs.entrySet()) {
@@ -509,8 +526,8 @@ public class SSPredictor {
         for (BasePairProbability bp : extras) {
             if (!crosses(basePairProbabilities, bp) && hasNeighbor(matches, bp)) {
                 basePairProbabilities.add(bp);
-                matches[bp.r] = bp;
-                matches[bp.c] = bp;
+                matches[bp.r()] = bp;
+                matches[bp.c()] = bp;
             }
         }
     }
@@ -523,8 +540,8 @@ public class SSPredictor {
         Arrays.fill(matchTest, -1);
         for (BasePairProbability basePairProbability : matches) {
             if (basePairProbability != null) {
-                matchTest[basePairProbability.r] = basePairProbability.c;
-                matchTest[basePairProbability.c] = basePairProbability.r;
+                matchTest[basePairProbability.r()] = basePairProbability.c();
+                matchTest[basePairProbability.c()] = basePairProbability.r();
             }
         }
 
@@ -555,13 +572,13 @@ public class SSPredictor {
         int n = predictions.length;
         boolean[][] exists = new boolean[n][n];
         for (BasePairProbability basePairProbability : extentBasePairs) {
-            int r = basePairProbability.r;
-            int c = basePairProbability.c;
+            int r = basePairProbability.r();
+            int c = basePairProbability.c();
             exists[r][c] = true;
         }
         for (BasePairProbability basePairProbability : extentBasePairs) {
-            int r = basePairProbability.r;
-            int c = basePairProbability.c;
+            int r = basePairProbability.r();
+            int c = basePairProbability.c();
             boolean found = false;
             for (int i = 1; i <= 2; i++) {
                 if (checkRC(exists, r - i, c + i)) {
@@ -600,8 +617,8 @@ public class SSPredictor {
         for (BasePairProbability basePairProbability : matches) {
             if (basePairProbability != null) {
                 newExtentBasePairs.add(basePairProbability);
-                testTry[basePairProbability.r] = basePairProbability.c;
-                testTry[basePairProbability.c] = basePairProbability.r;
+                testTry[basePairProbability.r()] = basePairProbability.c();
+                testTry[basePairProbability.c()] = basePairProbability.r();
             }
         }
 
@@ -610,7 +627,7 @@ public class SSPredictor {
         }
         addMissing(newExtentBasePairs);
         removeLonely(newExtentBasePairs);
-        double sum = newExtentBasePairs.stream().mapToDouble(ebp -> ebp.probability).sum();
+        double sum = newExtentBasePairs.stream().mapToDouble(ebp -> ebp.probability()).sum();
         BasePairsMatching basePairsMatching = new BasePairsMatching(sum, newExtentBasePairs);
         if (!basePairsMatching.exists(extentBasePairsList)) {
             extentBasePairsList.add(basePairsMatching);
@@ -640,6 +657,21 @@ public class SSPredictor {
             inRegion[c] = true;
         }
         bpRegion.delta = 400.0;
+    }
+
+    public void maximumMatch(double threshold, double gamma) {
+       var matches = MatchingDecoder.decodeStructureToBasePairs(predictions, threshold, gamma);
+       extentBasePairsList.clear();
+        double sum = matches.stream().mapToDouble(ebp -> ebp.probability()).sum();
+        Set<BasePairProbability> bpSet = new HashSet<>(matches);
+        BasePairsMatching basePairsMatching = new BasePairsMatching(sum, bpSet);
+        if (!basePairsMatching.exists(extentBasePairsList)) {
+            extentBasePairsList.add(basePairsMatching);
+        }
+        allBasePairs.clear();
+        for (BasePairProbability basePairProbability : matches) {
+            allBasePairs.put(basePairProbability.bpKey(), basePairProbability);
+        }
     }
 
     public void bipartiteMatch(double threshold, double randomScale, int nTries) {

@@ -66,7 +66,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     CheckBox ssDisplayCheckBox;
     @FXML
-    Slider thresholdSlider;
+    Slider gammaSlider;
     @FXML
     TextField thresholdField;
     @FXML
@@ -163,8 +163,8 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssDisplayCheckBox.setSelected(true);
         ssDisplayCheckBox.setOnAction(e -> ssViewer.resizeWindow());
         mapDisplayCheckBox.setOnAction(e -> ssViewer.resizeWindow());
-        GUIUtils.bindSliderField(thresholdSlider, thresholdField, "#.##");
-        thresholdSlider.setValue(0.5);
+        GUIUtils.bindSliderField(gammaSlider, thresholdField, "#.##");
+        gammaSlider.setValue(0.5);
 
 
         peakListMenuButton.showingProperty().addListener((a, b, c) -> {
@@ -221,7 +221,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
                     (a, b, c) -> updatePeaks());
         }
         ssSpinner.setDisable(true);
-        thresholdSlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
+        gammaSlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
             if (!isChanging) {
                 updateThreshold();
             }
@@ -334,7 +334,6 @@ public class RNASSViewController implements Initializable, StageBasedController,
                 SSLayout ssLayout = SSLayout.createLayout(molecule);
                 ssLayout.interpVienna(molecule.getDotBracket());
                 ssLayout.fillPairsNew();
-
                 ssViewer.loadCoordinates(ssLayout);
                 ssViewer.drawSS();
             }
@@ -639,10 +638,16 @@ public class RNASSViewController implements Initializable, StageBasedController,
             }
             String sequence = seqBuilder.toString();
             try {
-                double threshold = thresholdSlider.getValue();
-                ssPredictor.predict(sequence, threshold, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
-                ssViewer.setSSPredictor(ssPredictor);
-                ssPredictor.bipartiteMatch(threshold, 0.1, 20);
+                double gamma = gammaSlider.getValue();
+                if (true) {
+                    ssPredictor.predictThermo(sequence, gamma);
+                    ssViewer.setSSPredictor(ssPredictor);
+                    ssPredictor.maximumMatch(0.05, gamma);
+                } else {
+                    ssPredictor.predict(sequence, gamma, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
+                    ssViewer.setSSPredictor(ssPredictor);
+                    ssPredictor.bipartiteMatch(gamma, 0.1, 20);
+                }
                 updateSSChoiceBox();
                 showSS(ssList.getFirst());
             } catch (IllegalArgumentException | InvalidMoleculeException e) {
@@ -653,10 +658,15 @@ public class RNASSViewController implements Initializable, StageBasedController,
     }
 
     void updateThreshold() {
-        if ((ssPredictor != null) && !thresholdSlider.isValueChanging()) {
-            double threshold = thresholdSlider.getValue();
-            ssPredictor.updateBasePairs(threshold, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
-            ssPredictor.bipartiteMatch(threshold, 0.1, 20);
+        if ((ssPredictor != null) && !gammaSlider.isValueChanging()) {
+            double gamma = gammaSlider.getValue();
+            if (true) {
+                ssPredictor.maximumMatch(0.05, gamma);
+            } else {
+                ssPredictor.updateBasePairs(gamma, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
+                ssPredictor.bipartiteMatch(gamma, 0.1, 20);
+
+            }
             updateSSChoiceBox();
             try {
                 showSS(ssList.getFirst());
@@ -727,7 +737,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         if (molecule != null) {
             final String dotBracket;
             if ((ssPredictor != null) && (secondaryStructureEntry.type == SSOrigin.PRED || secondaryStructureEntry.type == SSOrigin.BOTH)) {
-                Set<SSPredictor.BasePairProbability> basePairsExt = ssPredictor.getExtentBasePairs(secondaryStructureEntry.pIindex).basePairsSet();
+                Set<BasePairProbability> basePairsExt = ssPredictor.getExtentBasePairs(secondaryStructureEntry.pIindex).basePairsSet();
                 dotBracket = ssPredictor.getDotBracket(basePairsExt);
             } else {
                 dotBracket = secondaryStructureEntry.dotBracket;

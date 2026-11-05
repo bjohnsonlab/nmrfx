@@ -40,9 +40,9 @@
                 <Button mnemonicParsing="false" onAction="#ssTo3D"
                         text="To 3D "/>
                 <Pane prefWidth="10"/>
-                <Label text="Predictor Threshold"/>
-                <Slider fx:id="thresholdSlider" max="1.0" value="0.5"/>
-                <TextField fx:id="thresholdField" prefWidth="40"/>
+                <Label text="Enhance Pairing"/>
+                <Slider fx:id="gammaSlider" min="0.25" max="4.0" value="1.0"/>
+                <TextField fx:id="thresholdField" prefWidth="60"/>
                 <Pane prefWidth="10"/>
                 <MenuButton text="Options">
                     <items>
