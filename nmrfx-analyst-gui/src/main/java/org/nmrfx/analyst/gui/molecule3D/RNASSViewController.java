@@ -79,6 +79,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
     CheckMenuItem activeCheckBox = new CheckMenuItem("Active");
     CheckMenuItem numbersCheckBox = new CheckMenuItem("Numbers");
     CheckMenuItem probabilitiesCheckBox = new CheckMenuItem("Probabilities");
+    CheckMenuItem hingesCheckBox = new CheckMenuItem("Hinges");
     ToggleGroup predictionTypeGroup = new ToggleGroup();
     @FXML
     ChoiceBox<String> constraintTypeChoiceBox;
@@ -149,6 +150,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssBorderPane.setCenter(ssViewer);
         ssViewer.getDrawNumbersProp().bind(numbersCheckBox.selectedProperty());
         ssViewer.getDrawProbabilitiesProp().bind(probabilitiesCheckBox.selectedProperty());
+        ssViewer.getDrawHingesProp().bind(hingesCheckBox.selectedProperty());
         ssViewer.getShowActiveProp().bind(activeCheckBox.selectedProperty());
         dotBracketField.setEditable(true);
         dotBracketField.textProperty().addListener(e -> dotBracketFieldChanged());
@@ -176,8 +178,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
         updatePeakListMenu();
         modeMenuButton.getItems().add(numbersCheckBox);
         modeMenuButton.getItems().add(probabilitiesCheckBox);
+        modeMenuButton.getItems().add(hingesCheckBox);
         modeMenuButton.getItems().add(activeCheckBox);
         modeMenuButton.getItems().add(frozenCheckBox);
+        hingesCheckBox.setOnAction(e -> ssViewer.revertToOriginal(false));
         Menu predictionMenu = new Menu("Predictions");
         modeMenuButton.getItems().add(predictionMenu);
         RadioMenuItem hydrogenMenuItem = new RadioMenuItem("Show H-predictions");
@@ -326,6 +330,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
                 initWithAllDots();
             }
             String dotBracket = molecule.getDotBracket();
+            ssViewer.clearHinges();
             if (dotBracket.isEmpty()) {
                 Alert alert = new Alert(Alert.AlertType.ERROR, "No RNA present", ButtonType.CLOSE);
                 alert.showAndWait();

@@ -79,6 +79,7 @@ public class SSViewer extends Pane {
     boolean constraintPairState = true;
     private final SimpleBooleanProperty drawNumbersProp = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty drawProbabilitiesProp = new SimpleBooleanProperty(false);
+    private final SimpleBooleanProperty drawHingesProp = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty showActiveProp = new SimpleBooleanProperty(true);
     private final SimpleStringProperty constraintTypeProp = new SimpleStringProperty("All");
     private final List<String> displayAtomTypes = new ArrayList<>();
@@ -157,6 +158,10 @@ public class SSViewer extends Pane {
         return drawProbabilitiesProp;
     }
 
+    public SimpleBooleanProperty getDrawHingesProp() {
+        return drawHingesProp;
+    }
+
     public SimpleBooleanProperty getShowActiveProp() {
         return showActiveProp;
     }
@@ -193,7 +198,7 @@ public class SSViewer extends Pane {
         pane.getChildren().add(infoGroup);
         pane.setOnMousePressed(e -> revertToOriginal(true));
         pane.setBackground(Background.fill(Color.WHITE));
-        pane.setOnMouseDragged(e -> dragHinge(e));
+        pane.setOnMouseDragged(this::dragHinge);
         pane.setOnMouseReleased(e -> mouseStartRes = -1);
 
         scrollPane.setContent(pane);
@@ -230,6 +235,12 @@ public class SSViewer extends Pane {
 
     }
 
+
+    public void clearHinges() {
+        if (ssLayout != null) {
+            ssLayout.clearHinges();
+        }
+    }
 
     public void clear() {
         points.clear();
@@ -530,33 +541,29 @@ public class SSViewer extends Pane {
                 }
             }
         } else {
-            if (selRes != -1) {
-                selRes2 = selectedResidue;
-                controller.toggleChar(selRes, selRes2, true);
-                selRes = -1;
-                selRes2 = -1;
-            } else {
-                selRes = selectedResidue;
-                selRes2 = -1;
-                nodeRecordHashMap.get(selectedResidue).circle.setFill(Color.GRAY);
-            }
+            selRes = selectedResidue;
+            selRes2 = -1;
+            nodeRecordHashMap.get(selectedResidue).circle.setFill(Color.GRAY);
         }
     }
 
-    void revertToOriginal(boolean clearSel) {
-        for (var entry : nodeRecordHashMap.entrySet()) {
-            NodeRecord nodeRecord = entry.getValue();
-            Circle circle = nodeRecord.circle;
-            Text text = nodeRecord.text;
-            circle.setFill(nodeRecord.color);
-            text.setText(nodeRecord.label);
-            text.setFont(Font.font(nodeRecord.fontSize));
+    public void revertToOriginal(boolean clearSel) {
+        if (drawHingesProp.get()) {
+            showHinges();
+        } else {
+            for (var entry : nodeRecordHashMap.entrySet()) {
+                NodeRecord nodeRecord = entry.getValue();
+                Circle circle = nodeRecord.circle;
+                Text text = nodeRecord.text;
+                circle.setFill(nodeRecord.color);
+                text.setText(nodeRecord.label);
+                text.setFont(Font.font(nodeRecord.fontSize));
+            }
+            if (clearSel) {
+                selRes = -1;
+                selRes2 = -1;
+            }
         }
-        if (clearSel) {
-            selRes = -1;
-            selRes2 = -1;
-        }
-        showHinges();
     }
     void showHinges() {
         for (var entry : nodeRecordHashMap.entrySet()) {
@@ -673,7 +680,7 @@ public class SSViewer extends Pane {
 
 
     void dragHinge(MouseEvent mouseEvent) {
-        if ((mouseStartRes < 0) ||(hingeStart == null)) {
+        if (!drawHingesProp.get() || (mouseStartRes < 0) ||(hingeStart == null)) {
             return;
         }
         Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
@@ -682,10 +689,10 @@ public class SSViewer extends Pane {
         double newAngle = Math.clamp(hingeStart - delta / 2.0, -30.0, 30.0);
         newAngle = Math.round(newAngle / 2.0) * 2.0;
         ssLayout.setHingeAngle(mouseStartRes, newAngle);
-        revertToOriginal(true);
         ssLayout.fillPairsNew();
         loadCoordinates(ssLayout);
         drawSS();
+        showHinges();
     }
 
 

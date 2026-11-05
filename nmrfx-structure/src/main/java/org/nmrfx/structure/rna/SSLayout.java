@@ -420,6 +420,10 @@ public class SSLayout implements MultivariateFunction {
         return loop;
     }
 
+    public void clearHinges() {
+        hingeAngles.clear();
+    }
+
     public Double getHingeAngle(int i) {
         return hingeAngles.get(i);
     }
