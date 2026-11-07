@@ -82,9 +82,38 @@ public class SequenceGUI {
         textArea.setPromptText("Enter a single character sequence (spaces and digits will be ignored");
         borderPane.setCenter(textArea);
         GUIUtils.applyTheme(stageScene);
+        textArea.textProperty().subscribe(() -> setPolymerType());
         stage.setScene(stageScene);
     }
 
+    void setPolymerType() {
+        String singleChars = textArea.getText().trim();
+        List<Character> rnaChars = List.of('A','U', 'G', 'C');
+        List<Character> dnaChars = List.of('A','T', 'G', 'C');
+        boolean isRNA = true;
+        boolean isDNA = true;
+        boolean foundResidue = false;
+        for (Character ch : singleChars.toCharArray()) {
+            if (Character.isLetter(ch)) {
+                if (!rnaChars.contains(Character.toUpperCase(ch))) {
+                    isRNA = false;
+                }
+                if (!dnaChars.contains(Character.toUpperCase(ch))) {
+                    isDNA = false;
+                }
+                foundResidue = true;
+            }
+        }
+        if (foundResidue) {
+            if (isRNA) {
+                polymerType.setValue("RNA");
+            } else if (isDNA) {
+                polymerType.setValue("DNA");
+            } else {
+                polymerType.setValue("Protein");
+            }
+        }
+    }
     void addEntity() {
         if (!MoleculeMenuActions.checkForExisting()) {
             return;
