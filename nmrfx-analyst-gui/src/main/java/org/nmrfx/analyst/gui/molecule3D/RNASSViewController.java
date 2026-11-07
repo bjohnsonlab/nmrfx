@@ -70,16 +70,25 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     TextField thresholdField;
     @FXML
+    Slider linearitySlider;
+    @FXML
+    TextField linerarityField;
+    @FXML
+    Slider angleSlider;
+    @FXML
+    TextField initAngleField;
+    @FXML
     CheckMenuItem pseudoKnotCheckBox;
     @FXML
     CheckMenuItem canonicalCheckBox;
     @FXML
     CheckBox mapDisplayCheckBox;
+    @FXML
+    CheckBox hingesCheckBox;
     CheckMenuItem frozenCheckBox = new CheckMenuItem("Frozen");
     CheckMenuItem activeCheckBox = new CheckMenuItem("Active");
     CheckMenuItem numbersCheckBox = new CheckMenuItem("Numbers");
     CheckMenuItem probabilitiesCheckBox = new CheckMenuItem("Probabilities");
-    CheckMenuItem hingesCheckBox = new CheckMenuItem("Hinges");
     ToggleGroup predictionTypeGroup = new ToggleGroup();
     @FXML
     ChoiceBox<String> constraintTypeChoiceBox;
@@ -100,6 +109,18 @@ public class RNASSViewController implements Initializable, StageBasedController,
     List<CheckMenuItem> peakClassCheckItems = new ArrayList<>();
     Background defaultBackground = new Background(new BackgroundFill(Color.WHITE, CornerRadii.EMPTY, Insets.EMPTY));
     ObservableList<SecondaryStructureEntry> ssList = FXCollections.observableArrayList();
+
+    public void expand(ActionEvent event) {
+        ssViewer.expand();
+    }
+
+    public void compact(ActionEvent event) {
+        ssViewer.compact();
+    }
+
+    public void linear(ActionEvent event) {
+        ssViewer.linear();
+    }
 
 
     enum SSOrigin {
@@ -169,6 +190,14 @@ public class RNASSViewController implements Initializable, StageBasedController,
         gammaSlider.setValue(0.5);
 
 
+        GUIUtils.bindSliderField(linearitySlider, linerarityField, "#.#");
+        linearitySlider.setValue(1.0);
+        linearitySlider.valueProperty().bindBidirectional(ssViewer.linearityProp);
+
+        GUIUtils.bindSliderField(angleSlider, initAngleField, "#");
+        angleSlider.setValue(0.0);
+        angleSlider.valueProperty().bindBidirectional(ssViewer.initAngleProp);
+
         peakListMenuButton.showingProperty().addListener((a, b, c) -> {
             if (c) {
                 updatePeakListMenu();
@@ -178,7 +207,6 @@ public class RNASSViewController implements Initializable, StageBasedController,
         updatePeakListMenu();
         modeMenuButton.getItems().add(numbersCheckBox);
         modeMenuButton.getItems().add(probabilitiesCheckBox);
-        modeMenuButton.getItems().add(hingesCheckBox);
         modeMenuButton.getItems().add(activeCheckBox);
         modeMenuButton.getItems().add(frozenCheckBox);
         hingesCheckBox.setOnAction(e -> ssViewer.revertToOriginal(false));
@@ -229,6 +257,14 @@ public class RNASSViewController implements Initializable, StageBasedController,
             if (!isChanging) {
                 updateThreshold();
             }
+        });
+        linearitySlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
+            if (!isChanging) {
+                updateLinearity();
+            }
+        });
+        angleSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+                updateInitAngle();
         });
         pseudoKnotCheckBox.setOnAction(e -> updateThreshold());
         canonicalCheckBox.setOnAction(e -> updateThreshold());
@@ -858,4 +894,12 @@ public class RNASSViewController implements Initializable, StageBasedController,
         }
     }
 
+    void updateLinearity() {
+        if ((ssPredictor != null) && !linearitySlider.isValueChanging()) {
+            ssViewer.setLinearityWeight();
+        }
+    }
+    void updateInitAngle() {
+        ssViewer.setInitAngle();
+    }
 }

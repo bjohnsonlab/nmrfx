@@ -25,9 +25,7 @@ import java.util.*;
 public class SSLayout implements MultivariateFunction {
 
     private static final Logger log = LoggerFactory.getLogger(SSLayout.class);
-    private final int[][] interactions;
     private final BasePairRecord[] basePairRecords;
-    private final int[] basePairs2;
     private final double[] baseBondLength;
     StructureType[] structureTypes;
     public int[] ssClass;
@@ -35,26 +33,37 @@ public class SSLayout implements MultivariateFunction {
     private final double[] values;
     private final double[][] coords;
     private final boolean[] coordsSet;
-    private final double[] angleTargets;
-    private final double[] angleValues;
-    private final boolean[] angleFixed;
-    private final int[] angleRelations;
-    private final int[] nAngles;
-    private double[] inputSigma;
-    private double[][] boundaries = null;
     private final double targetSeqDistance = 1.0;
     private final double targetPairDistance = 1.0;
-    private final double targetPair2Distance = Math.sqrt(targetSeqDistance * targetSeqDistance + targetPairDistance * targetPairDistance);
-    private final double targetNBDistance = 1.2;
     private final int nNuc;
     private int nSet;
     private final int[] nucChain;
     int limit = 10;
     int nLoops = 0;
+    int[] hingeList = null;
     List<List<String>> sequences;
     public static final RandomGenerator DEFAULT_RANDOMGENERATOR = new MersenneTwister(1);
+    double overlapWeight = 20.0;
+    double linearWeight = 1.0;
+    double rgWeight = 0.0;
+    double initAngle = 0.0;
 
     private Map<Integer, Double> hingeAngles = new HashMap<>();
+    List<OverlapCircle> overlapCircles = new ArrayList<>();
+
+    record OverlapCircle(double x, double y, double r) {
+        double overlap(OverlapCircle overlapCircle) {
+            double dX = x - overlapCircle.x;
+            double dY = y - overlapCircle.y;
+            double distance = Math.sqrt(dX * dX + dY * dY);
+            double overlap = 0.0;
+            double sumRadii = (r + overlapCircle.r) * 1.05;
+            if (distance < sumRadii) {
+                overlap = sumRadii - distance;
+            }
+            return overlap * overlap;
+        }
+    }
 
     public record BasePairRecord(int start, int end, int level) {
         public boolean isPaired() {
@@ -80,30 +89,18 @@ public class SSLayout implements MultivariateFunction {
             }
         }
         nNuc = n;
-        interactions = new int[n][n];
         basePairRecords = new BasePairRecord[n];
-        basePairs2 = new int[n];
         baseBondLength = new double[n];
         values = new double[nNuc * 2];
         coords = new double[2][nNuc];
         coordsSet = new boolean[nNuc];
-        angleTargets = new double[nNuc - 2];
-        angleFixed = new boolean[nNuc - 2];
-        angleRelations = new int[nNuc - 2];
-        angleValues = new double[nNuc - 2];
-        nAngles = new int[nNuc - 2];
         structureTypes = new StructureType[nNuc];
 
         ssClass = new int[nNuc];
 
         for (int i = 0; i < n; i++) {
             basePairRecords[i] = new BasePairRecord(i, -1, 0);
-            basePairs2[i] = -1;
             baseBondLength[i] = targetSeqDistance;
-        }
-        for (int i = 0; i < angleTargets.length; i++) {
-            angleTargets[i] = -2000.0;
-            angleRelations[i] = 0;
         }
     }
 
@@ -171,8 +168,6 @@ public class SSLayout implements MultivariateFunction {
     }
 
     public void addPair(int i, int j, int level) {
-        interactions[i][j] = 1;
-        interactions[j][i] = 1;
         basePairRecords[i] = new BasePairRecord(i, j, level);
         basePairRecords[j] = new BasePairRecord(j, i, level);
     }
@@ -222,24 +217,24 @@ public class SSLayout implements MultivariateFunction {
         Arrays.fill(coordsSet, false);
         Arrays.fill(structureTypes, null);
         Arrays.fill(ssClass, 0);
+        overlapCircles.clear();
         try {
-            for (int i = 0; i < (nNuc - 1); i++) {
-                for (int j = i + 2; j < nNuc; j++) {
-                    if ((interactions[i][j] == 1) && (interactions[i + 1][j - 1] == 1)) {
-                        interactions[i + 1][j] = 2;
-                        interactions[j][i + 1] = 2;
-                        basePairs2[i + 1] = j;
-                        interactions[i][j - 1] = 2;
-                        interactions[j - 1][i] = 2;
-                        basePairs2[j - 1] = i;
-                    }
-                }
-            }
             HelixBounds startSearch = new HelixBounds(0, nNuc - 1);
             var hStart = findStart(startSearch);
             if (hStart.isPresent()) {
                 setXY(hStart.get().startI, 0.0, 0.0);
-                setXY(hStart.get().startJ, 0.0, -targetPairDistance);
+                double dX1 = 0.0;
+                double dY1 = -targetPairDistance;
+                Double hingeAngle = hingeAngles.get(hStart.get().startI + 1);
+                double angle = initAngle;
+                if (hingeAngle != null) {
+                    angle -= hingeAngle;
+                }
+                double angleR = Math.toRadians(angle);
+                double x1  = dX1 * Math.cos(angleR) - dY1 * Math.sin(angleR);
+                double y1  = dX1 * Math.sin(angleR) + dY1 * Math.cos(angleR);
+                setXY(hStart.get().startJ, x1, y1);
+
                 doHelix(hStart.get());
                 int lastFill = 0;
                 int start = hStart.get().startI;
@@ -367,6 +362,9 @@ public class SSLayout implements MultivariateFunction {
         }
     }
 
+    record HelixPos(int i, int j) {
+    }
+
     void setXY(int i, double x, double y) {
         coords[0][i] = x;
         coords[1][i] = y;
@@ -378,6 +376,8 @@ public class SSLayout implements MultivariateFunction {
         List<Integer> loopBPList = new ArrayList<>();
         int j = startJ;
         double deltaAngle = hingeAngles.computeIfAbsent(startI + 1, k -> new Double(0.0));
+        int nPos = 0;
+
         for (int i = startI; i <= startJ; i++) {
             if (nSet >= nNuc) {
                 break;
@@ -387,14 +387,30 @@ public class SSLayout implements MultivariateFunction {
                     break;
                 }
 
-                setHelixCoords(i + 1, j - 1, (i != 0) && (i == startI), !basePairRecords[i+2].isPaired() || !basePairRecords[j-2].isPaired(), deltaAngle);
+                setHelixCoords(i + 1, j - 1, (i != 0) && (i == startI), !basePairRecords[i + 2].isPaired() || !basePairRecords[j - 2].isPaired(), deltaAngle);
+                if ((nPos % 2) == 0) {
+                    double x1 = coords[0][i + 1];
+                    double y1 = coords[1][i + 1];
+                    double x2 = coords[0][j - 1];
+                    double y2 = coords[1][j - 1];
+                    double xCenter = (x1 + x2) / 2.0;
+                    double yCenter = (y1 + y2) / 2.0;
+                    double dX = x1 - x2;
+                    double dY = y1 - y2;
+                    double radius = Math.sqrt(dX * dX + dY * dY);
+                    OverlapCircle overlapCircle = new OverlapCircle(xCenter, yCenter, radius);
+                    overlapCircles.add(overlapCircle);
+                }
+                nPos++;
                 j--;
             } else {
                 Loop loop = findLoop(i, loopBPList);
-                setLoopCoords(loop.bases);
+                OverlapCircle overlapCircle = setLoopCoords(loop.bases);
+                overlapCircles.add(overlapCircle);
                 break;
             }
         }
+
 
         return loopBPList;
     }
@@ -465,7 +481,7 @@ public class SSLayout implements MultivariateFunction {
             if (deltaAngle > 0.0) {
                 setXY(i, ix1 + deltaX1, iy1 + deltaY1);
             } else {
-                setXY(i, jx1+ deltaX1 + deltaX2, jy1+deltaY1 + deltaY2);
+                setXY(i, jx1 + deltaX1 + deltaX2, jy1 + deltaY1 + deltaY2);
             }
         }
         if (!coordsSet[j]) {
@@ -478,8 +494,13 @@ public class SSLayout implements MultivariateFunction {
         }
     }
 
-    void setLoopCoords(List<Integer> bases) {
+
+    OverlapCircle setLoopCoords(List<Integer> bases) {
         int loopSize = bases.size();
+        double xSum = 0.0;
+        double ySum = 0.0;
+        int n = 0;
+        int b = 0;
         for (int i = 0, iL = bases.size() - 1; i < iL; i++) {
             int b0 = i == 0 ? bases.get(loopSize - 1) : bases.get(i - 1);
             int b1 = bases.get(i);
@@ -501,11 +522,22 @@ public class SSLayout implements MultivariateFunction {
             dY = sin * targetSeqDistance;
             coords[0][b2] = bx1 + dX;
             coords[1][b2] = by1 + dY;
+
             if (!coordsSet[b2]) {
                 setXY(b2, bx1 + dX, by1 + dY);
                 ssClass[b2] = 2;
             }
+            xSum += coords[0][b2];
+            ySum += coords[1][b2];
+            n++;
+            b = b2;
         }
+        double xCenter = xSum / n;
+        double yCenter = ySum / n;
+        double dX = coords[0][b] - xCenter;
+        double dY = coords[1][b] - yCenter;
+        double radius = Math.sqrt(dX * dX + dY * dY);
+        return new OverlapCircle(xCenter, yCenter, radius);
     }
 
     int fillPrevious(int firstSet) {
@@ -531,14 +563,24 @@ public class SSLayout implements MultivariateFunction {
     int fillNext(int lastSet) {
         int lastFill = nNuc - 1;
         if ((nSet < nNuc)) {
+            int ii = 0;
             for (int j = lastSet + 1; j < nNuc; j++) {
                 double x0 = coords[0][j - 2];
                 double x1 = coords[0][j - 1];
-                double x2 = x1 + (x1 - x0);
+                double dX = x1 - x0;
+                double x2 = x1 + dX;
                 double y0 = coords[1][j - 2];
                 double y1 = coords[1][j - 1];
-                double y2 = y1 + (y1 - y0);
+                double dY = y1 - y0;
+                double y2 = y1 + dY;
                 setXY(j, x2, y2);
+                if ((ii % 2) == 1) {
+                    double r = Math.sqrt(dX * dX + dY * dY);
+                    OverlapCircle overlapCircle = new OverlapCircle(x2, y2, r);
+                    overlapCircles.add(overlapCircle);
+                }
+                ii++;
+
                 if (basePairRecords[j].isPaired()) {
                     lastFill = j;
                     break;
@@ -558,14 +600,23 @@ public class SSLayout implements MultivariateFunction {
                     break;
                 }
             }
+            int ii = 0;
             for (int j = firstSet - 1; j >= 0; j--) {
                 double x0 = coords[0][j + 2];
                 double x1 = coords[0][j + 1];
-                double x2 = x1 + (x1 - x0);
+                double dX = x1 - x0;
+                double x2 = x1 + dX;
                 double y0 = coords[1][j + 2];
                 double y1 = coords[1][j + 1];
-                double y2 = y1 + (y1 - y0);
+                double dY = y1 - y0;
+                double y2 = y1 + dY;
                 setXY(j, x2, y2);
+                if ((ii % 2) == 1) {
+                    double r = Math.sqrt(dX * dX + dY * dY);
+                    OverlapCircle overlapCircle = new OverlapCircle(x2, y2, r);
+                    overlapCircles.add(overlapCircle);
+                }
+                ii++;
 
             }
             int lastSet = nNuc - 1;
@@ -575,297 +626,118 @@ public class SSLayout implements MultivariateFunction {
                     break;
                 }
             }
+            ii=0;
             for (int j = lastSet + 1; j < nNuc; j++) {
                 double x0 = coords[0][j - 2];
                 double x1 = coords[0][j - 1];
-                double x2 = x1 + (x1 - x0);
+                double dX = x1 - x0;
+                double x2 = x1 + dX;
                 double y0 = coords[1][j - 2];
                 double y1 = coords[1][j - 1];
-                double y2 = y1 + (y1 - y0);
+                double dY = y1 - y0;
+                double y2 = y1 + dY;
                 setXY(j, x2, y2);
-            }
-        }
-    }
-
-    private void setBoundaries() {
-        for (int i = 1; i < (nNuc - 1); i++) {
-            for (int j = i + 2; j < nNuc; j++) {
-                if (interactions[i][j] == 1) {
-                    if ((interactions[i + 1][j - 1] == 1) && (interactions[i - 1][j + 1] == 1)) {
-                        angleTargets[i - 1] = 0.0;
-                        angleFixed[i - 1] = true;
-                        angleTargets[j - 1] = 0.0;
-                        angleFixed[j - 1] = true;
-                    }
-                    break;
+                if ((ii % 2) == 1) {
+                    double r = Math.sqrt(dX * dX + dY * dY);
+                    OverlapCircle overlapCircle = new OverlapCircle(x2, y2, r);
+                    overlapCircles.add(overlapCircle);
                 }
-            }
-        }
-        nFree = 0;
-        int j = 0;
-        for (boolean fixed : angleFixed) {
-            if (!fixed) {
-                nFree++;
-            }
-            nAngles[j++] = nFree;
-        }
-        int[] iNucs = new int[nFree];
-        j = 0;
-        int k = 0;
-        for (boolean fixed : angleFixed) {
-            if (!fixed) {
-                iNucs[k++] = j;
-            }
-            j++;
-        }
-        boundaries = new double[2][nFree];
-        inputSigma = new double[nFree];
-        for (int i = 0; i < nFree; i++) {
-            boolean sBreak = false;
-            if (i > 1) {
-                int iNuc = iNucs[i - 2];
-                if (nucChain[iNuc] != nucChain[iNuc + 1]) {
-                    sBreak = true;
-                }
-            }
-            boundaries[0][i] = -Math.PI / 2;
-            boundaries[1][i] = Math.PI / 2;
-            inputSigma[i] = 0.1;
-            if (sBreak) {
-                int nAng = 9;
-                for (int kk = 0; kk < nAng; kk++) {
-                    boundaries[0][i + kk - nAng / 2] = -0.4;
-                    boundaries[1][i + kk - nAng / 2] = 2.0;
-                    inputSigma[i + kk - nAng / 2] = 0.3;
-                }
+                ii++;
             }
         }
     }
 
-    private void setSigma(double sigma) {
-        Arrays.fill(inputSigma, sigma);
+    private double calcOverlap() {
+        double sum = 0.0;
+        for (int i = 0; i < overlapCircles.size(); i++) {
+            OverlapCircle overlapCircle1 = overlapCircles.get(i);
+            for (int j = i + 1; j < overlapCircles.size(); j++) {
+                OverlapCircle overlapCircle2 = overlapCircles.get(j);
+                sum += overlapCircle1.overlap(overlapCircle2);
+            }
+        }
+        return sum;
     }
 
-    public void dumpAngles(double[] pars) {
-        if (log.isDebugEnabled()) {
-            StringBuilder angleStr = new StringBuilder();
-            for (int i = 0; i < pars.length; i++) {
-                angleStr.append(String.format("%3d %.1f %.1f %.1f %.1f 5 %.1f%n", i, boundaries[0][i] * 180.0 / Math.PI, boundaries[1][i] * 180.0 / Math.PI, pars[i] * 180.0 / Math.PI, (inputSigma[i] * 180.0 / Math.PI), (angleTargets[i] * 180.0 / Math.PI)));
-            }
-            log.debug(angleStr.toString());
+    private double calcRG() {
+        double sumX = 0.0;
+        double sumY = 0.0;
+        int n = coords[0].length;
+        for (int i=0;i<n;i++) {
+            sumX += coords[0][i];
+            sumY += coords[1][i];
         }
-    }
-
-    public void getFullCoordinates(double[] pars) {
-        int j = 0;
-        for (int i = 0; i < angleValues.length; i++) {
-            angleValues[i] = angleTargets[i];
-            if (!angleFixed[i] && (j < pars.length)) {
-                angleValues[i] = pars[j++];
-            }
+        double centerX = sumX / n;
+        double centerY = sumY / n;
+        double sumR2 = 0.0;
+        for (int i=0;i<n;i++) {
+            double dX =  coords[0][i] - centerX;
+            double dY = coords[1][i] - centerY;
+            sumR2 += dX * dX + dY * dY;
         }
-        for (int i = 0; i < angleValues.length; i++) {
-            if (angleFixed[i]) {
-                if (angleRelations[i] == -1) {
-                    angleValues[i] = (2.0 * angleValues[i - 1] + angleValues[i + 2]) / 3.0;
-                } else if (angleRelations[i] == 1) {
-                    angleValues[i] = (angleValues[i - 2] + 2.0 * angleValues[i + 1]) / 3.0;
-                }
-            }
-        }
-        values[0] = 0.0;
-        values[1] = 0.0;
-        values[2] = targetSeqDistance;
-        values[3] = 0.0;
-        for (int i = 0; i < (nNuc - 2); i++) {
-            double dx = values[i * 2 + 2] - values[i * 2];
-            double dy = values[i * 2 + 3] - values[i * 2 + 1];
-            double angle = Math.atan2(dy, dx);
-            angle += angleValues[i];
-            double sin = Math.sin(angle);
-            double cos = Math.cos(angle);
-            values[i * 2 + 4] = values[i * 2 + 2] + cos * baseBondLength[i];
-            values[i * 2 + 5] = values[i * 2 + 3] + sin * baseBondLength[i];
-        }
-    }
-
-    public boolean nIntersections(int i, int j) {
-        boolean intersects = false;
-        double xi1 = values[i * 2];
-        double yi1 = values[i * 2 + 1];
-        double xi2 = values[i * 2 + 2];
-        double yi2 = values[i * 2 + 3];
-        Vector2D pi1 = new Vector2D(xi1, yi1);
-        Vector2D pi2 = new Vector2D(xi2, yi2);
-        double xj1 = values[j * 2];
-        double yj1 = values[j * 2 + 1];
-        double xj2 = values[j * 2 + 2];
-        double yj2 = values[j * 2 + 3];
-        Vector2D pj1 = new Vector2D(xj1, yj1);
-        Vector2D pj2 = new Vector2D(xj2, yj2);
-        Line lineI = new Line(pi1, pi2);
-        Line lineJ = new Line(pj1, pj2);
-        Vector2D vI = lineI.intersection(lineJ);
-        if (vI != null) {
-            double disi1 = vI.distance(pi1);
-            double disi2 = vI.distance(pi2);
-            double disj1 = vI.distance(pj1);
-            double disj2 = vI.distance(pj2);
-            double leni = pi1.distance(pi2);
-            double lenj = pj1.distance(pj2);
-            if ((disi1 < leni) && (disi2 < leni) && (disj1 < lenj) && (disj2 < lenj)) {
-                intersects = true;
-            }
-        }
-        return intersects;
+        return Math.sqrt(sumR2 / n);
     }
 
     @Override
     public double value(final double[] pars) {
-        getFullCoordinates(pars);
-        double sumPairError = 0.0;
-        double sumNBError = 0.0;
-        int nIntersections = 0;
-        for (int i = 0; i < limit; i++) {
-            if (basePairRecords[i].isPaired()) {
-                int j = basePairRecords[i].end();
-                if ((j < limit) && (i < j)) {
-                    double x1 = values[i * 2];
-                    double y1 = values[i * 2 + 1];
-                    double x2 = values[j * 2];
-                    double y2 = values[j * 2 + 1];
-                    double deltaX = x2 - x1;
-                    double deltaY = y2 - y1;
-                    double distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                    double delta = Math.abs(distance - targetPairDistance);
-                    sumPairError += delta * delta;
-                }
-            }
-            if (basePairs2[i] != -1) {
-                int j = basePairs2[i];
-                if (j < limit) {
-                    double x1 = values[i * 2];
-                    double y1 = values[i * 2 + 1];
-                    double x2 = values[j * 2];
-                    double y2 = values[j * 2 + 1];
-                    double deltaX = x2 - x1;
-                    double deltaY = y2 - y1;
-                    double distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                    double delta = Math.abs(distance - targetPair2Distance);
-                    sumPairError += delta * delta;
-                }
-            }
-
+        for (int i = 0; i < pars.length; i++) {
+            hingeAngles.put(hingeList[i], pars[i]);
         }
-
-        double xSum = 0.0;
-        double ySum = 0.0;
-        for (
-                int i = 0;
-                i < limit; i++) {
-            boolean intersects = false;
-            double x1 = values[i * 2];
-            double y1 = values[i * 2 + 1];
-            xSum += x1;
-            ySum += y1;
-            for (int j = i + 3; j < limit; j++) {
-                double x2 = values[j * 2];
-                double deltaX = x2 - x1;
-                if (Math.abs(deltaX) < 10.0 * targetNBDistance) {
-                    double y2 = values[j * 2 + 1];
-                    double deltaY = y2 - y1;
-                    if (Math.abs(deltaY) < 10.0 * targetNBDistance) {
-                        double distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                        if ((distance < 2 * targetSeqDistance) && !intersects && (j < (limit - 1)) && nIntersections(i, j)) {
-                            intersects = true;
-                            nIntersections++;
-                        }
-                        if ((interactions[i][j] == 0) && (distance < targetNBDistance)) {
-                            double delta = Math.abs(distance - targetNBDistance);
-                            sumNBError += delta * delta;
-                        }
-                    }
-                }
-            }
+        fillPairsNew();
+        double overlap = calcOverlap();
+        double rG = calcRG();
+        double sumPars = 0.0;
+        for (double p : pars) {
+            sumPars += Math.abs(p);
         }
-
-        double xCenter = xSum / limit;
-        double yCenter = ySum / limit;
-        for (
-                int i = 0;
-                i < limit; i++) {
-            double x1 = values[i * 2];
-            double y1 = values[i * 2 + 1];
-            double deltaX = x1 - xCenter;
-            double deltaY = y1 - yCenter;
-        }
-
-        double sumAngle = 0.0;
-        return sumPairError + sumNBError + sumAngle + nIntersections * 100.0;
+        double value =  overlapWeight * overlap + rgWeight * rG + linearWeight * sumPars;
+        return value;
     }
 
     public PointValuePair refineCMAES(int nSteps, double stopFitness, final double sigma, final double lambdaMul, final int diagOnly) {
-        setBoundaries();
-        double[] guess = new double[nFree];
-        Arrays.fill(guess, -1.0 * Math.PI / angleValues.length / 5);
-        double value = value(guess);
-        log.info("start value {} free {}", value, nFree);
-        PointValuePair result = null;
-        if (nFree > 0) {
-            int startLimit = ((nNuc % 2) == 1) ? 5 : 6;
-            double lastValue = 0.0;
-            for (limit = startLimit; limit <= nNuc; limit += 8) {
-                if (limit == nNuc) {
-                    stopFitness = stopFitness / 12.0;
-                    nSteps = nSteps * 4;
-                }
-                DEFAULT_RANDOMGENERATOR.setSeed(1);
-                if (nAngles[limit - 3] == 0) {
-                    continue;
-                }
-                if ((limit != startLimit) && (nAngles[limit - 3] == nAngles[limit - 3 - 2])) {
-                    setSigma(0.02);
-                } else {
-                    setSigma(0.10);
-                }
-                double[] lguess = new double[nAngles[limit - 3]];
-                value = value(lguess);
-                if ((limit != nNuc) && ((value < 1.0e-6) || (((value - lastValue) / value) < 0.3))) {
-                    continue;
-                }
-                double[][] lboundaries = new double[2][nAngles[limit - 3]];
-                double[] lSigma = new double[nAngles[limit - 3]];
-                System.arraycopy(guess, 0, lguess, 0, lguess.length);
-                System.arraycopy(boundaries[0], 0, lboundaries[0], 0, lguess.length);
-                System.arraycopy(boundaries[1], 0, lboundaries[1], 0, lguess.length);
-                System.arraycopy(inputSigma, 0, lSigma, 0, lguess.length);
-
-                //suggested default value for population size represented by variable 'lambda'
-                //anglesValue.length represents the number of parameters
-                int lambda = (int) (lambdaMul * Math.round(4 + 3 * Math.log(lguess.length)));
-
-                CMAESOptimizer optimizer = new CMAESOptimizer(nSteps, stopFitness, true, diagOnly, 0,
-                        DEFAULT_RANDOMGENERATOR, true,
-                        new SimpleValueChecker(100 * Precision.EPSILON, 100 * Precision.SAFE_MIN));
-
-                result = optimizer.optimize(
-                        new CMAESOptimizer.PopulationSize(lambda),
-                        new CMAESOptimizer.Sigma(lSigma), new MaxEval(2000000),
-                        new ObjectiveFunction(this), GoalType.MINIMIZE,
-                        new SimpleBounds(lboundaries[0], lboundaries[1]),
-                        new InitialGuess(lguess));
-                log.info("{} {} {}", limit, optimizer.getIterations(), result.getValue());
-                System.arraycopy(result.getPoint(), 0, guess, 0, result.getPoint().length);
-                value = result.getValue();
-            }
+        int nFree = hingeAngles.size();
+        double[] start = new double[nFree];
+        double[] lower = new double[nFree];
+        double[] upper = new double[nFree];
+        double[] lSigma = new double[nFree];
+        hingeList = new int[nFree];
+        int i = 0;
+        double maxAngle = 30.0;
+        for (var entry : hingeAngles.entrySet()) {
+            start[i] = 0.0;
+            lower[i] = -maxAngle;
+            upper[i] = maxAngle;
+            lSigma[i] = 15.0;
+            hingeList[i] = entry.getKey();
+            i++;
         }
 
-        return result != null ? result : new PointValuePair(guess, value);
-    }
+        double value = value(start);
+        PointValuePair result = null;
+        if (nFree > 0) {
+            DEFAULT_RANDOMGENERATOR.setSeed(1);
 
-    public void calcLayout(int nSteps) {
-        PointValuePair result = refineCMAES(nSteps, 0.0, 0.5, 1.0, 0);
-        getFullCoordinates(result.getPoint());
+
+            //suggested default value for population size represented by variable 'lambda'
+            int lambda = (int) (lambdaMul * Math.round(4 + 3 * Math.log(start.length)));
+
+            CMAESOptimizer optimizer = new CMAESOptimizer(nSteps, -100.0, true, diagOnly, 0,
+                    DEFAULT_RANDOMGENERATOR, true,
+                    new SimpleValueChecker(100 * Precision.EPSILON, 100 * Precision.SAFE_MIN));
+
+            result = optimizer.optimize(
+                    new CMAESOptimizer.PopulationSize(lambda),
+                    new CMAESOptimizer.Sigma(lSigma), new MaxEval(2000000),
+                    new ObjectiveFunction(this), GoalType.MINIMIZE,
+                    new SimpleBounds(lower, upper),
+                    new InitialGuess(start));
+            System.arraycopy(result.getPoint(), 0, start, 0, result.getPoint().length);
+            value = result.getValue();
+            value(result.getPoint());
+        }
+
+
+        return result != null ? result : new PointValuePair(start, value);
     }
 
     public void interpVienna(String vienna) {
@@ -943,5 +815,18 @@ public class SSLayout implements MultivariateFunction {
 
     public BasePairRecord[] getBasePairs() {
         return basePairRecords.clone();
+    }
+
+    public void setOverlapWeight(double v) {
+        overlapWeight = v;
+    }
+    public void setLinearWeight(double v) {
+        linearWeight = v;
+    }
+    public void setRgWeight(double v) {
+        rgWeight = v;
+    }
+    public void setInitAngle(double v) {
+        initAngle = v;
     }
 }

@@ -50,6 +50,29 @@
                         <CheckMenuItem fx:id="canonicalCheckBox" text="Require Canonical" selected="true"/>
                     </items>
                 </MenuButton>
+                <Pane prefWidth="10"/>
+            </ToolBar>
+            <ToolBar>
+                <Label text="View"/>
+                <CheckBox fx:id="hingesCheckBox" text="Hinges"/>
+                <MenuButton text="Arrange">
+                    <items>
+                        <MenuItem text="Compact" onAction="#compact"/>
+                        <MenuItem text="Linear" onAction="#linear"/>
+                        <MenuItem text="Extended" onAction="#expand"/>
+                    </items>
+                </MenuButton>
+                <Label text="Linearity"/>
+                <Slider fx:id="linearitySlider" min="1.0" max="20.0" value="1.0"/>
+                <TextField fx:id="linerarityField" prefWidth="60"/>
+                <Pane prefWidth="10"/>
+                <Label text="Angle"/>
+                <Slider fx:id="angleSlider" min="-180" max="180.0" value="0.0"/>
+                <TextField fx:id="initAngleField" prefWidth="60"/>
+                <Label text="Zoom"/>
+                <Button text="-" onAction="#zoomOut"/>
+                <Button text="+" onAction="#zoomIn"/>
+
             </ToolBar>
             <ToolBar HBox.hgrow="ALWAYS">
                 <Label text="Sec. Structure Selector"/>
@@ -57,9 +80,6 @@
                 <CheckBox fx:id="ssDisplayCheckBox" text="Show Sec. Struct."/>
                 <CheckBox fx:id="mapDisplayCheckBox" text="Show Map"/>
                 <Pane HBox.hgrow="ALWAYS"/>
-                <Label text="Zoom"/>
-                <Button text="-" onAction="#zoomOut"/>
-                <Button text="+" onAction="#zoomIn"/>
             </ToolBar>
             <ToolBar>
 

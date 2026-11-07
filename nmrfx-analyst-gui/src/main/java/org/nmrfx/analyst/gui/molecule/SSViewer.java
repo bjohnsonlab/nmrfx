@@ -1,6 +1,7 @@
 package org.nmrfx.analyst.gui.molecule;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.event.Event;
 import javafx.geometry.Point2D;
@@ -87,6 +88,9 @@ public class SSViewer extends Pane {
 
     private final SimpleBooleanProperty drawMapProp = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty drawSSProp = new SimpleBooleanProperty(true);
+    public final SimpleDoubleProperty linearityProp = new SimpleDoubleProperty(1.0);
+    public final SimpleDoubleProperty initAngleProp = new SimpleDoubleProperty(0.0);
+    private final double linearityScale = 20.0;
 
 
     double centerX;
@@ -1307,5 +1311,44 @@ public class SSViewer extends Pane {
         this.ssPredictor = ssPredictor;
     }
 
+    public void compact() {
+        ssLayout.setRgWeight(2.0);
+        ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
+        ssLayout.setOverlapWeight(20.0);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
 
+    public void expand() {
+        ssLayout.setRgWeight(-5.0);
+        ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
+        ssLayout.setOverlapWeight(20.0);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
+
+    public void linear() {
+        ssLayout.setRgWeight(0.0);
+        ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
+        ssLayout.setOverlapWeight(20.0);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
+
+    public void setLinearityWeight() {
+        ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
+
+    public void setInitAngle() {
+        ssLayout.setInitAngle(initAngleProp.get());
+        ssLayout.fillPairsNew();
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
 }
