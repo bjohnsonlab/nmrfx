@@ -78,6 +78,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     TextField initAngleField;
     @FXML
+    Slider atomScaleSlider;
+    @FXML
+    TextField atomScaleField;
+    @FXML
     CheckMenuItem pseudoKnotCheckBox;
     @FXML
     CheckMenuItem canonicalCheckBox;
@@ -198,6 +202,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
         angleSlider.setValue(0.0);
         angleSlider.valueProperty().bindBidirectional(ssViewer.initAngleProp);
 
+        GUIUtils.bindSliderField(atomScaleSlider, atomScaleField, "#.##");
+        atomScaleSlider.setValue(0.25);
+        atomScaleSlider.valueProperty().bindBidirectional(ssViewer.atomScaleProp);
+
         peakListMenuButton.showingProperty().addListener((a, b, c) -> {
             if (c) {
                 updatePeakListMenu();
@@ -264,7 +272,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
             }
         });
         angleSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
-                updateInitAngle();
+            updateInitAngle();
+        });
+        atomScaleSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+            updateInitAngle();
         });
         pseudoKnotCheckBox.setOnAction(e -> updateThreshold());
         canonicalCheckBox.setOnAction(e -> updateThreshold());

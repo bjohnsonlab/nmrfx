@@ -93,7 +93,7 @@ public final class RnaPartition {
         }
     }
 
-    static int baseCode(char c) {
+    public static int baseCode(char c) {
         return switch (Character.toUpperCase(c)) {
             case 'A' -> 1;
             case 'C' -> 2;
@@ -112,8 +112,12 @@ public final class RnaPartition {
     }
 
 
-    static int pairType(int a, int b) {
+    public static int pairType(int a, int b) {
         return PAIR_TYPE[a][b];
+    }
+
+    public static int pairType(char a, char b) {
+        return PAIR_TYPE[baseCode(a)][baseCode(b)];
     }
 
     /**

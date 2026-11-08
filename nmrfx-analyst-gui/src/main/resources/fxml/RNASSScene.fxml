@@ -72,6 +72,9 @@
                 <Label text="Zoom"/>
                 <Button text="-" onAction="#zoomOut"/>
                 <Button text="+" onAction="#zoomIn"/>
+                <Label text="Atom Scale"/>
+                <Slider fx:id="atomScaleSlider" min="0.4" max="1.0" value="0.25"/>
+                <TextField fx:id="atomScaleField" prefWidth="60"/>
 
             </ToolBar>
             <ToolBar HBox.hgrow="ALWAYS">

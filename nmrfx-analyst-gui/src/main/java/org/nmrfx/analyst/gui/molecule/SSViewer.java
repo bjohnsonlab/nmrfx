@@ -27,6 +27,7 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextBoundsType;
 import javafx.scene.transform.Scale;
 import org.nmrfx.analyst.gui.molecule3D.RNASSViewController;
 import org.nmrfx.chemistry.Atom;
@@ -37,6 +38,7 @@ import org.nmrfx.structure.chemistry.predict.RNAStats;
 import org.nmrfx.structure.rna.BasePairProbability;
 import org.nmrfx.structure.rna.SSLayout;
 import org.nmrfx.structure.rna.SSPredictor;
+import org.nmrfx.structure.rna.thermo.RnaPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,6 +92,7 @@ public class SSViewer extends Pane {
     private final SimpleBooleanProperty drawSSProp = new SimpleBooleanProperty(true);
     public final SimpleDoubleProperty linearityProp = new SimpleDoubleProperty(1.0);
     public final SimpleDoubleProperty initAngleProp = new SimpleDoubleProperty(0.0);
+    public final SimpleDoubleProperty atomScaleProp = new SimpleDoubleProperty(0.3);
     private final double linearityScale = 20.0;
 
 
@@ -225,16 +228,16 @@ public class SSViewer extends Pane {
         breakPairItem.setOnAction(e -> {
             controller.toggleChar(selRes, selRes2, false);
             selRes = -1;
-            selRes2=-1;
+            selRes2 = -1;
         });
         MenuItem addPairItem = new MenuItem("Add Pair");
         addPairItem.setOnAction(e -> {
             controller.toggleChar(selRes, selRes2, true);
             selRes = -1;
-            selRes2=-1;
+            selRes2 = -1;
         });
 
-            contextMenu.getItems().addAll(breakPairItem, addPairItem);
+        contextMenu.getItems().addAll(breakPairItem, addPairItem);
 
 
     }
@@ -494,14 +497,21 @@ public class SSViewer extends Pane {
 
     NodeRecord drawLabelledCircle(double width, String text, int fontSize, Color color, double x, double y, int iRes) {
         StackPane stack = new StackPane();
-        Circle circle = new Circle(width / 2.0, color);
+
+        double radius = width / 2.0;
+        Circle circle = new Circle(radius, color);
+
         Text textItem = new Text(text);
         textItem.setFill(Color.BLACK);
         textItem.setFont(Font.font(fontSize));
+        textItem.setBoundsType(TextBoundsType.VISUAL);
+
         stack.getChildren().addAll(circle, textItem);
-        stack.setAlignment(Pos.CENTER);     // Right-justify nodes in stack
-        stack.setTranslateX(x - width / 2 + 1);
-        stack.setTranslateY(y - width / 2 + 1);
+        stack.setAlignment(Pos.CENTER);
+
+        stack.setTranslateX(x - radius);
+        stack.setTranslateY(y - radius);
+
         return new NodeRecord(circle, textItem, stack, text, color, fontSize, iRes);
 
     }
@@ -569,6 +579,7 @@ public class SSViewer extends Pane {
             }
         }
     }
+
     void showHinges() {
         for (var entry : nodeRecordHashMap.entrySet()) {
             NodeRecord nodeRecord = entry.getValue();
@@ -629,7 +640,7 @@ public class SSViewer extends Pane {
     }
 
     Node drawAtom(String resNum, String text, double x, double y, boolean colorByActive, int active, int iRes) {
-        double width = scale * 0.2;
+        double width = scale * atomScaleProp.get() * 0.5;
         if (width < 4) {
             width = 4.0;
         }
@@ -641,7 +652,7 @@ public class SSViewer extends Pane {
         } else {
             color = colorCodeAtom(resNum, text);
         }
-        NodeRecord nodeRecord = drawLabelledCircle(width, text, fontSize, color, x, y,  iRes);
+        NodeRecord nodeRecord = drawLabelledCircle(width, text, fontSize, color, x, y, iRes);
         nodeRecord.node().setOnMousePressed(e -> showInfo(e, resNum, text));
         atomMap.put(resNum + "." + "H" + text, new AtomCoord(x, y));
 
@@ -657,10 +668,10 @@ public class SSViewer extends Pane {
         if ((bp != -1) && (hingeStart != null)) {
             Point2D pointA1 = toXY(points.get(mouseStartRes));
             Point2D pointB1 = toXY(points.get(bp));
-             double dX = mouseStartX - pointA1.getX();
-             double dY = mouseStartY - pointA1.getY();
-             pointB = new Point2D(mouseStartX, mouseStartY);
-             pointA = pointB1.add(dX, dY);
+            double dX = mouseStartX - pointA1.getX();
+            double dY = mouseStartY - pointA1.getY();
+            pointB = new Point2D(mouseStartX, mouseStartY);
+            pointA = pointB1.add(dX, dY);
         }
     }
 
@@ -684,7 +695,7 @@ public class SSViewer extends Pane {
 
 
     void dragHinge(MouseEvent mouseEvent) {
-        if (!drawHingesProp.get() || (mouseStartRes < 0) ||(hingeStart == null)) {
+        if (!drawHingesProp.get() || (mouseStartRes < 0) || (hingeStart == null)) {
             return;
         }
         Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
@@ -757,6 +768,23 @@ public class SSViewer extends Pane {
         }
     }
 
+    Circle getGUCircle(int i, int j) {
+        Point2D iPoint = points.get(i);
+        Point2D jPoint = points.get(j);
+        double iX = iPoint.getX();
+        double iY = iPoint.getY();
+        double jX = jPoint.getX();
+        double jY = jPoint.getY();
+        iX = (iX - centerX) * scale + paneCenterX;
+        iY = (centerY - iY) * scale + paneCenterY;
+        jX = (jX - centerX) * scale + paneCenterX;
+        jY = (centerY - jY) * scale + paneCenterY;
+        double cX = (iX + jX) / 2.0;
+        double cY = (iY + jY) / 2.0;
+        double r = scale / 12.0;
+        return new Circle(cX, cY, r);
+    }
+
     Line getLine(int i, int j) {
         Point2D iPoint = points.get(i);
         Point2D jPoint = points.get(j);
@@ -771,14 +799,72 @@ public class SSViewer extends Pane {
         return new Line(iX, iY, jX, jY);
     }
 
+    Line[] getLines(int i, int j) {
+        Point2D iPoint = points.get(i);
+        Point2D jPoint = points.get(j);
+        double iX = iPoint.getX();
+        double iY = iPoint.getY();
+        double jX = jPoint.getX();
+        double jY = jPoint.getY();
+        double x1 = (iX - centerX) * scale + paneCenterX;
+        double y1 = (centerY - iY) * scale + paneCenterY;
+        double x2 = (jX - centerX) * scale + paneCenterX;
+        double y2 = (centerY - jY) * scale + paneCenterY;
+        double distance = scale / 16.0;
+
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+
+        double length = Math.sqrt(dx * dx + dy * dy);
+
+        double nx = -dy / length;
+        double ny = dx / length;
+
+        Line line1 = new Line(
+                x1 + nx * distance, y1 + ny * distance,
+                x2 + nx * distance, y2 + ny * distance
+        );
+
+        Line line2 = new Line(
+                x1 - nx * distance, y1 - ny * distance,
+                x2 - nx * distance, y2 - ny * distance
+        );
+        return new Line[]{line1, line2};
+    }
+
+
     void addLines(Group group, int[] lineConnections) {
         if (lineConnections != null) {
             for (int i = 0; i < lineConnections.length; i += 2) {
                 int source = lineConnections[i];
                 int target = lineConnections[i + 1];
-                Line line = getLine(source, target);
-                line.setStrokeWidth(1.0);
-                group.getChildren().add(line);
+                String resName1 = sequence.get(source);
+                String resName2 = sequence.get(target);
+                char resChar1 = resName1.charAt(0);
+                char resChar2 = resName2.charAt(0);
+                int pairType = RnaPartition.pairType(resChar1, resChar2);
+                if ((pairType == 1) || (pairType == 2)) {
+                    Line[] lines = getLines(source, target);
+                    for (Line line : lines) {
+                        line.setStrokeWidth(1.0);
+                        line.setStroke(Color.BLACK);
+                        group.getChildren().add(line);
+                    }
+                } else if ((pairType == 3) || (pairType == 4)) {
+                    Line line = getLine(source, target);
+                    line.setStrokeWidth(1.0);
+                    group.getChildren().add(line);
+                    Circle circle = getGUCircle(source, target);
+                    circle.setStrokeWidth(1.0);
+                    circle.setStroke(Color.BLACK);
+                    group.getChildren().add(circle);
+                } else {
+                    Line line = getLine(source, target);
+                    line.setStrokeWidth(1.0);
+                    line.setStroke(Color.BLACK);
+                    group.getChildren().add(line);
+
+                }
             }
         }
     }
@@ -821,7 +907,7 @@ public class SSViewer extends Pane {
         }
     }
 
-    void fillEnds() {
+    int getFirstBP() {
         int nRes = points.size();
 
         int firstSet = 0;
@@ -831,6 +917,26 @@ public class SSViewer extends Pane {
                 break;
             }
         }
+        return firstSet;
+    }
+
+    int getLastBP() {
+        int nRes = points.size();
+        int lastSet = nRes - 1;
+        for (int i = nRes - 1; i > 0; i--) {
+            if (ssLayout.ssClass[i] == 1) {
+                lastSet = i;
+                break;
+            }
+        }
+        return lastSet;
+    }
+    void fillEnds() {
+        int nRes = points.size();
+
+        int firstSet = getFirstBP();
+        int lastSet = getLastBP();
+
         if (firstSet != 0) {
             Point2D point1 = points.get(firstSet);
             Point2D point4 = points.get(basePairAtoms[firstSet]);
@@ -848,13 +954,6 @@ public class SSViewer extends Pane {
             }
             for (int j = firstSet - 1; j >= 0; j--) {
                 deltaCoords[j] = new AtomCoord(deltaX, -deltaY);
-            }
-        }
-        int lastSet = nRes - 1;
-        for (int i = nRes - 1; i > 0; i--) {
-            if (ssLayout.ssClass[i] == 1) {
-                lastSet = i;
-                break;
             }
         }
 
@@ -880,6 +979,10 @@ public class SSViewer extends Pane {
         }
     }
 
+    boolean isPaired(int i) {
+        return basePairAtoms[i] != -1;
+    }
+
     void getVectors() {
         if (points.isEmpty()) {
             return;
@@ -889,7 +992,10 @@ public class SSViewer extends Pane {
         int n = points.size();
         deltaCoords = new AtomCoord[n];
         boolean gotBP = false;
-        for (int iRes = 0; iRes < n; iRes++) {
+        int firstSet = getFirstBP();
+        int lastSet = getLastBP();
+
+        for (int iRes = firstSet; iRes <= lastSet; iRes++) {
             gotBP = true;
             Point2D point2 = points.get(iRes);
             double x2 = point2.getX();
@@ -898,69 +1004,72 @@ public class SSViewer extends Pane {
             double deltaY;
             boolean ok = false;
             int mode = 0;
-            if (basePairAtoms[iRes] != -1) {
-                Point2D point4 = points.get(basePairAtoms[iRes]);
-                double x4 = point4.getX();
-                double y4 = point4.getY();
-                if ((iRes != 0) && (iRes != (n - 1))) {
-                    Point2D point1 = points.get(iRes - 1);
-                    double x1 = point1.getX();
-                    double y1 = point1.getY();
-                    Point2D point3 = points.get(iRes + 1);
-                    double x3 = point3.getX();
-                    double y3 = point3.getY();
-                    double lmx = (x1 + x3) / 2;
-                    double lmy = (y1 + y3) / 2;
-                    deltaX = (lmx - x4);
-                    deltaY = (lmy - y4);
-                } else {
-                    deltaX = x2 - x4;
-                    deltaY = y2 - y4;
-                }
-            } else {
-                double x1;
-                double y1;
-                double x3;
-                double y3;
-                double lmx;
-                double lmy;
-                if (iRes == 0) {
-                    Point2D point3 = points.get(iRes + 1);
-                    x3 = point3.getX();
-                    y3 = point3.getY();
-                    Point2D point4 = points.get(iRes + 2);
+            if ((iRes != 0) && (iRes != (n - 1))) {
+                Point2D point1 = points.get(iRes - 1);
+                double x1 = point1.getX();
+                double y1 = point1.getY();
+                Point2D point3 = points.get(iRes + 1);
+                double x3 = point3.getX();
+                double y3 = point3.getY();
+                double lmx = (x1 + x3) / 2;
+                double lmy = (y1 + y3) / 2;
+                if (isPaired(iRes)) {
+                    Point2D point4 = points.get(basePairAtoms[iRes]);
                     double x4 = point4.getX();
                     double y4 = point4.getY();
-                    lmx = (x2 + x4) / 2;
-                    lmy = (y2 + y4) / 2;
-                    deltaX = (lmx - x3);
-                    deltaY = (lmy - y3);
-                    mode = 1;
-                } else if (iRes == (n - 1)) {
-                    Point2D point0 = points.get(iRes - 2);
-                    double x0 = point0.getX();
-                    double y0 = point0.getY();
-                    Point2D point1 = points.get(iRes - 1);
-                    x1 = point1.getX();
-                    y1 = point1.getY();
-                    lmx = (x2 + x0) / 2;
-                    lmy = (y2 + y0) / 2;
-                    deltaX = (x1 - lmx);
-                    deltaY = (y1 - lmy);
-                    mode = 2;
-                } else {
-                    Point2D point1 = points.get(iRes - 1);
-                    x1 = point1.getX();
-                    y1 = point1.getY();
-                    Point2D point3 = points.get(iRes + 1);
-                    x3 = point3.getX();
-                    y3 = point3.getY();
-                    lmx = (x1 + x3) / 2;
-                    lmy = (y1 + y3) / 2;
                     deltaX = (x2 - lmx);
                     deltaY = (y2 - lmy);
-                    mode = 3;
+                    double deltaX24 = (x2 - x4);
+                    double deltaY24= (y2 - y4);
+                    double deltaXm4 = (x4 - lmx);
+                    double deltaYm4= (y4 - lmy);
+                    double len1 = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+                    double len24 = Math.sqrt(deltaX24 * deltaX24 + deltaY24 * deltaY24);
+                    double lenm4 = Math.sqrt(deltaXm4 * deltaXm4 + deltaYm4 * deltaYm4);
+                    if (len1 < 0.01) {
+                        deltaX = deltaX24;
+                        deltaY = deltaY24;
+                    } else {
+                        if (len24 < lenm4) {
+                            deltaX = lmx - x2;
+                            deltaY = lmy - y2;
+                        } else {
+                            deltaX = x2 - lmx;
+                            deltaY = y2 - lmy;
+                        }
+                    }
+                } else {
+                    deltaX = (x2 - lmx);
+                    deltaY = (y2 - lmy);
+                    mode = 0;
                 }
+                lastX = deltaX;
+                lastY = deltaY;
+
+            } else if (iRes == 0) {
+                Point2D point3 = points.get(iRes + 1);
+                double x3 = point3.getX();
+                double y3 = point3.getY();
+                Point2D point4 = points.get(iRes + 2);
+                double x4 = point4.getX();
+                double y4 = point4.getY();
+                double lmx = (x2 + x4) / 2;
+                double lmy = (y2 + y4) / 2;
+                deltaX = (lmx - x3);
+                deltaY = (lmy - y3);
+                mode = 1;
+            } else {
+                Point2D point0 = points.get(iRes - 2);
+                double x0 = point0.getX();
+                double y0 = point0.getY();
+                Point2D point1 = points.get(iRes - 1);
+                double x1 = point1.getX();
+                double y1 = point1.getY();
+                double lmx = (x2 + x0) / 2;
+                double lmy = (y2 + y0) / 2;
+                deltaX = (x1 - lmx);
+                deltaY = (y1 - lmy);
+                mode = 2;
             }
             double len1 = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
             if (len1 > 0.01) {
@@ -985,6 +1094,8 @@ public class SSViewer extends Pane {
                 deltaCoords[iRes] = new AtomCoord(lastX, -lastY);
             }
         }
+        deltaCoords[firstSet] = deltaCoords[firstSet + 1];
+        deltaCoords[lastSet] = deltaCoords[lastSet - 1];
         if (gotBP) {
             fillEnds();
         } else {
@@ -994,6 +1105,7 @@ public class SSViewer extends Pane {
 
     void drawVectors(Group group) {
         int n = points.size();
+        double atomScale = atomScaleProp.get() * 0.5;
         for (int iRes = 0; iRes < n; iRes++) {
             String resName = sequence.get(iRes);
             String resNum = String.valueOf(iRes);
@@ -1007,6 +1119,8 @@ public class SSViewer extends Pane {
             }
             int startAtom = -2;
             int iDrawn = 0;
+            Double farX = null;
+            Double farY = null;
             for (int j = startAtom; j < N_ATOMS; j++) {
                 if ((j == -2) && (resChar != 'G')) {
                     continue;
@@ -1026,12 +1140,12 @@ public class SSViewer extends Pane {
                     }
                 }
                 if (j >= 0) {
-                    x = x1 + aCoord.x / 5 * (iDrawn + 1.5);
-                    y = y1 - aCoord.y / 5 * (iDrawn + 1.5);
+                    x = x1 + aCoord.x * atomScale * (iDrawn + 1.5);
+                    y = y1 - aCoord.y * atomScale * (iDrawn + 1.5);
                     iDrawn++;
                 } else {
-                    x = x1 + (aCoord.y / 5.0 * (j + 1.5)) + aCoord.x / 5 * (-1 - 0.5);
-                    y = y1 + (aCoord.x / 5.0 * (j + 1.5)) - aCoord.y / 5 * (-1 - 0.5);
+                    x = x1 + (aCoord.y * atomScale * (j + 1.5)) + aCoord.x * atomScale * (-1 - 0.5);
+                    y = y1 + (aCoord.x * atomScale * (j + 1.5)) - aCoord.y * atomScale * (-1 - 0.5);
                 }
                 String text = "";
                 if (j > 1) {
@@ -1086,7 +1200,15 @@ public class SSViewer extends Pane {
 
                     Node node = drawAtom(resNum, text, toX(x), toY(y), showActiveProp.get(), active, iRes);
                     group.getChildren().add(node);
+                    farX = x;
+                    farY = y;
                 }
+            }
+            if (farX != null) {
+                Line line = new Line(toX(x1), toY(y1), toX(farX), toY(farY));
+                line.setStroke(Color.BLACK);
+                group.getChildren().add(line);
+                line.toBack();
             }
         }
 
@@ -1129,6 +1251,7 @@ public class SSViewer extends Pane {
                 if ((i != 0) && chainList.get(i - 1).equals(chainList.get(i))) {
                     Line line = new Line(lastX, lastY, x, y);
                     line.setStrokeWidth(3.0);
+                    line.setStroke(Color.BLACK);
                     group.getChildren().add(line);
                 }
                 lastX = x;
@@ -1150,7 +1273,7 @@ public class SSViewer extends Pane {
             group.getChildren().add(nodeRecord.node);
             nodeRecord.node.setOnMousePressed(e -> {
                 setupHingeStart(e, finalIRes);
-                if (e.isPopupTrigger() || e.isControlDown() || e.isSecondaryButtonDown()  && (selRes != -1)) {
+                if (e.isPopupTrigger() || e.isControlDown() || e.isSecondaryButtonDown() && (selRes != -1)) {
                     showNodeMenu(e, nodeRecord, finalIRes);
                 } else if (e.isPrimaryButtonDown()) {
                     selectResidue(finalIRes);
@@ -1347,6 +1470,12 @@ public class SSViewer extends Pane {
 
     public void setInitAngle() {
         ssLayout.setInitAngle(initAngleProp.get());
+        ssLayout.fillPairsNew();
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
+
+    public void setAtomScale() {
         ssLayout.fillPairsNew();
         loadCoordinates(ssLayout);
         drawSS();
