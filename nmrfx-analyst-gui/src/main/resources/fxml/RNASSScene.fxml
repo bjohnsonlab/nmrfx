@@ -14,7 +14,6 @@
                             prefWidth="87.0" text="Draw"/>
                     <Button mnemonicParsing="false" onAction="#printSS" prefHeight="27.0"
                             prefWidth="87.0" text="Print"/>
-                    <MenuButton fx:id="atomMenu" text="Atoms"/>
                     <MenuButton fx:id="peakListMenuButton" text="PeakList"/>
                     <MenuButton fx:id="modeMenuButton" text="Modes"/>
                     <ChoiceBox fx:id="constraintTypeChoiceBox"/>
@@ -26,77 +25,103 @@
     <center>
     </center>
     <bottom>
-        <VBox HBox.hgrow="ALWAYS">
-            <Pane fx:id="dotBracketPane" minHeight="40" HBox.hgrow="ALWAYS"/>
-            <TextField fx:id="dotBracketField" HBox.hgrow="ALWAYS"/>
-            <ToolBar>
-                <Label text="Sec. Structure"/>
-                <Button mnemonicParsing="false" onAction="#loadFromFile"
-                        text="Open..."/>
-                <Button mnemonicParsing="false" onAction="#ssFrom3D"
-                        text="From 3D"/>
-                <Button mnemonicParsing="false" onAction="#seqTo2D"
-                        text="Predict"/>
-                <Button mnemonicParsing="false" onAction="#ssTo3D"
-                        text="To 3D "/>
-                <Pane prefWidth="10"/>
-                <Label text="Enhance Pairing"/>
-                <Slider fx:id="gammaSlider" min="0.25" max="4.0" value="1.0"/>
-                <TextField fx:id="thresholdField" prefWidth="60"/>
-                <Pane prefWidth="10"/>
-                <MenuButton text="Options">
-                    <items>
-                        <CheckMenuItem fx:id="pseudoKnotCheckBox" text="Allow PseudoKnots"/>
-                        <CheckMenuItem fx:id="canonicalCheckBox" text="Require Canonical" selected="true"/>
-                    </items>
-                </MenuButton>
-                <Pane prefWidth="10"/>
-            </ToolBar>
-            <ToolBar>
-                <Label text="View"/>
-                <CheckBox fx:id="hingesCheckBox" text="Hinges"/>
-                <MenuButton text="Arrange">
-                    <items>
-                        <MenuItem text="Compact" onAction="#compact"/>
-                        <MenuItem text="Linear" onAction="#linear"/>
-                        <MenuItem text="Extended" onAction="#expand"/>
-                    </items>
-                </MenuButton>
-                <Label text="Linearity"/>
-                <Slider fx:id="linearitySlider" min="1.0" max="20.0" value="1.0"/>
-                <TextField fx:id="linerarityField" prefWidth="60"/>
-                <Pane prefWidth="10"/>
-                <Label text="Angle"/>
-                <Slider fx:id="angleSlider" min="-180" max="180.0" value="0.0"/>
-                <TextField fx:id="initAngleField" prefWidth="60"/>
-                <Label text="Zoom"/>
-                <Button text="-" onAction="#zoomOut"/>
-                <Button text="+" onAction="#zoomIn"/>
-                <Label text="Atom Scale"/>
-                <Slider fx:id="atomScaleSlider" min="0.4" max="1.0" value="0.25"/>
-                <TextField fx:id="atomScaleField" prefWidth="60"/>
+        <TabPane>
+            <Tab text="Sequence">
+                <VBox HBox.hgrow="ALWAYS">
+                    <TextField fx:id="dotBracketField" HBox.hgrow="ALWAYS"/>
+                    <Pane fx:id="dotBracketPane" minHeight="40" HBox.hgrow="ALWAYS"/>
+                </VBox>
+            </Tab>
+            <Tab text="Secondary Structure">
+                <ToolBar>
+                    <Button mnemonicParsing="false" onAction="#loadFromFile"
+                            text="Open..."/>
+                    <Button mnemonicParsing="false" onAction="#ssFrom3D"
+                            text="From 3D"/>
+                    <Button mnemonicParsing="false" onAction="#seqTo2D"
+                            text="Predict"/>
+                    <Button mnemonicParsing="false" onAction="#ssTo3D"
+                            text="To 3D "/>
+                    <Pane prefWidth="10"/>
+                    <Label text="Enhance Pairing"/>
+                    <Slider fx:id="gammaSlider" min="0.25" max="4.0" value="1.0"/>
+                    <TextField fx:id="thresholdField" prefWidth="60"/>
+                    <Pane prefWidth="10"/>
+                    <MenuButton text="Options">
+                        <items>
+                            <CheckMenuItem fx:id="pseudoKnotCheckBox" text="Allow PseudoKnots"/>
+                            <CheckMenuItem fx:id="canonicalCheckBox" text="Require Canonical" selected="true"/>
+                        </items>
+                    </MenuButton>
+                    <Pane prefWidth="10"/>
+                </ToolBar>
+            </Tab>
+            <Tab text="View">
+                <VBox>
 
-            </ToolBar>
-            <ToolBar HBox.hgrow="ALWAYS">
-                <Label text="Sec. Structure Selector"/>
-                <Spinner fx:id="ssSpinner" prefWidth="150"/>
-                <CheckBox fx:id="ssDisplayCheckBox" text="Show Sec. Struct."/>
-                <CheckBox fx:id="mapDisplayCheckBox" text="Show Map"/>
-                <Pane HBox.hgrow="ALWAYS"/>
-            </ToolBar>
-            <ToolBar>
+                <ToolBar>
+                    <CheckBox fx:id="hingesCheckBox" text="Hinges"/>
+                    <MenuButton text="Arrange">
+                        <items>
+                            <MenuItem text="Compact" onAction="#compact"/>
+                            <MenuItem text="Linear" onAction="#linear"/>
+                            <MenuItem text="Extended" onAction="#expand"/>
+                        </items>
+                    </MenuButton>
+                    <Label text="Linearity"/>
+                    <Slider fx:id="linearitySlider" min="1.0" max="20.0" value="1.0"/>
+                    <TextField fx:id="linerarityField" prefWidth="60"/>
+                    <Pane prefWidth="10"/>
+                    <Label text="Angle"/>
+                    <Slider fx:id="angleSlider" min="-180" max="180.0" value="0.0"/>
+                    <TextField fx:id="initAngleField" prefWidth="60"/>
+                    <Label text="Zoom"/>
+                    <Button text="-" onAction="#zoomOut"/>
+                    <Button text="+" onAction="#zoomIn"/>
+                </ToolBar>
+                </VBox>
+            </Tab>
+            <Tab text="Chooser">
+                <VBox>
 
-                <MenuButton mnemonicParsing="false" text="Matching">
-                    <items>
-                        <MenuItem mnemonicParsing="false" onAction="#scoreSecStructures"
-                                  text="Match"/>
-                        <MenuItem mnemonicParsing="false" onAction="#selectSecStructure"
-                                  text="Select"/>
-                    </items>
-                </MenuButton>
-                <Label fx:id="rnaSecStructureScoreLabel"/>
-            </ToolBar>
-        </VBox>
+                <ToolBar HBox.hgrow="ALWAYS">
+                    <Label text="Sec. Structure Selector"/>
+                    <Spinner fx:id="ssSpinner" prefWidth="150"/>
+                    <CheckBox fx:id="ssDisplayCheckBox" text="Show Sec. Struct."/>
+                    <CheckBox fx:id="mapDisplayCheckBox" text="Show Map"/>
+                    <Pane HBox.hgrow="ALWAYS"/>
+                </ToolBar>
+                <ToolBar>
+                    <MenuButton mnemonicParsing="false" text="Matching">
+                        <items>
+                            <MenuItem mnemonicParsing="false" onAction="#scoreSecStructures"
+                                      text="Match"/>
+                            <MenuItem mnemonicParsing="false" onAction="#selectSecStructure"
+                                      text="Select"/>
+                        </items>
+                    </MenuButton>
+                    <Label fx:id="rnaSecStructureScoreLabel"/>
+                </ToolBar>
+                </VBox>
+
+            </Tab>
+            <Tab text="Color">
+                <ToolBar fx:id="colorBar">
+                </ToolBar>
+            </Tab>
+            <Tab text="Atoms">
+                <VBox>
+
+                <ToolBar fx:id="atomBar">
+                </ToolBar>
+                <ToolBar>
+                    <Label text="Atom Scale"/>
+                    <Slider fx:id="atomScaleSlider" min="0.4" max="1.0" value="0.25"/>
+                    <TextField fx:id="atomScaleField" prefWidth="60"/>
+                </ToolBar>
+                </VBox>
+            </Tab>
+        </TabPane>
     </bottom>
 </BorderPane>
 

@@ -42,6 +42,7 @@ public class SSLayout implements MultivariateFunction {
     int nLoops = 0;
     int[] hingeList = null;
     List<List<String>> sequences;
+    List<List<Residue>> residues;
     public static final RandomGenerator DEFAULT_RANDOMGENERATOR = new MersenneTwister(1);
     double overlapWeight = 20.0;
     double linearWeight = 1.0;
@@ -114,6 +115,7 @@ public class SSLayout implements MultivariateFunction {
         }
         SSLayout ssLayout = new SSLayout(seqLens);
         ssLayout.sequences = sequences;
+        ssLayout.residues = setupResidues(mol);
         return ssLayout;
     }
 
@@ -141,13 +143,29 @@ public class SSLayout implements MultivariateFunction {
             return id;
         }
     }
+    public static List<List<Residue>> setupResidues(Molecule mol) {
+        List<List<Residue>> residuesList = new ArrayList<>();
+        for (Polymer polymer : mol.getPolymers()) {
+            if (polymer.isRNA() || polymer.isDNA()) {
+                List<Residue> residues = new ArrayList<>();
+                residuesList.add(residues);
+                residues.addAll(polymer.getResidues());
+            }
+        }
+        return residuesList;
+
+    }
 
     public static List<List<String>> setupSequence(Molecule mol) {
         List<List<String>> sequences = new ArrayList<>();
+        List<List<Residue>> residuesList = new ArrayList<>();
         for (Polymer polymer : mol.getPolymers()) {
             if (polymer.isRNA() || polymer.isDNA()) {
                 List<String> sequence = new ArrayList<>();
+                List<Residue> residues = new ArrayList<>();
                 sequences.add(sequence);
+                residuesList.add(residues);
+                residues.addAll(polymer.getResidues());
                 for (Residue residue : polymer.getResidues()) {
                     String resName = residue.getName();
                     if (resName.length() > 1) {
@@ -165,6 +183,10 @@ public class SSLayout implements MultivariateFunction {
 
     public List<List<String>> getSequences() {
         return sequences;
+    }
+
+    public List<List<Residue>> getResidues() {
+        return residues;
     }
 
     public void addPair(int i, int j, int level) {

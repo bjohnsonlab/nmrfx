@@ -33,6 +33,7 @@ import org.nmrfx.analyst.gui.molecule3D.RNASSViewController;
 import org.nmrfx.chemistry.Atom;
 import org.nmrfx.chemistry.AtomSpecifier;
 import org.nmrfx.chemistry.MoleculeBase;
+import org.nmrfx.chemistry.Residue;
 import org.nmrfx.structure.chemistry.predict.RNAAttributes;
 import org.nmrfx.structure.chemistry.predict.RNAStats;
 import org.nmrfx.structure.rna.BasePairProbability;
@@ -70,6 +71,7 @@ public class SSViewer extends Pane {
     int[] basePairs = null;
     int[] basePairAtoms = null;
     ArrayList<String> sequence = new ArrayList<>();
+    List<Residue> residues = new ArrayList<>();
     ArrayList<Integer> chainList = new ArrayList<>();
     ArrayList<String> constraintPairs = new ArrayList<>();
     Map<String, AtomCoord> atomMap = new HashMap<>();
@@ -116,6 +118,16 @@ public class SSViewer extends Pane {
     RNASSViewController controller;
 
     ContextMenu contextMenu = new ContextMenu();
+
+    public enum ColorMode {
+        BASE,
+        VALUE,
+        PROBABILITY,
+        RESIDUE
+    }
+
+    ColorMode colorMode = ColorMode.VALUE;
+    Color offColor = Color.GRAY;
 
     public SSViewer(RNASSViewController controller) {
         this.controller = controller;
@@ -599,13 +611,40 @@ public class SSViewer extends Pane {
         }
 
         int fontSize = (int) Math.round(width);
-        Color color = switch (text) {
-            case "G" -> Color.LIGHTGREEN;
-            case "C" -> Color.CYAN;
-            case "A" -> Color.ORANGE;
-            case "U", "T" -> Color.MAGENTA;
-            default -> Color.WHITE;
-        };
+
+        colorMode = controller.getColorMode();
+        Color color;
+        if (colorMode == ColorMode.PROBABILITY) {
+            color = Color.GRAY;
+        } else if (colorMode == ColorMode.VALUE) {
+            Residue residue = residues.get(iRes);
+            Object valueObj = residue.getPropertyObject("value");
+            if (valueObj instanceof Double value) {
+                if (value > 0.5) {
+                    color = Color.RED;
+                } else {
+                    color = Color.GREEN;
+                }
+            } else {
+                color = offColor;
+            }
+        } else if (colorMode == ColorMode.RESIDUE) {
+            Residue residue = residues.get(iRes);
+            Object colorObject = residue.getPropertyObject("color");
+            if (colorObject instanceof Color colorValue) {
+                color = colorValue;
+            } else {
+                color = offColor;
+            }
+        } else {
+            color = switch (text) {
+                case "G" -> Color.LIGHTGREEN;
+                case "C" -> Color.CYAN;
+                case "A" -> Color.ORANGE;
+                case "U", "T" -> Color.MAGENTA;
+                default -> Color.WHITE;
+            };
+        }
         String label = text;
         if (drawNumbersProp.get()) {
             label = resName.substring(1);
@@ -1108,7 +1147,7 @@ public class SSViewer extends Pane {
         double atomScale = atomScaleProp.get() * 0.5;
         for (int iRes = 0; iRes < n; iRes++) {
             String resName = sequence.get(iRes);
-            String resNum = String.valueOf(iRes);
+            String resNum = residues.get(iRes).getNumber();
             char resChar = resName.charAt(0);
             Point2D point = points.get(iRes);
             double x1 = point.getX();
@@ -1127,25 +1166,11 @@ public class SSViewer extends Pane {
                 }
                 double x;
                 double y;
-                if ((j < 0) && !displayAtomTypes.contains("Exchangeable")) {
-                    continue;
-                }
-                if ((j >= 0) && (j < 2) && !displayAtomTypes.contains("Base")) {
-                    continue;
-                }
                 if (j > 1) {
                     String text = "H" + (j - 1) + "'";
                     if (!displayAtomTypes.contains(text)) {
                         continue;
                     }
-                }
-                if (j >= 0) {
-                    x = x1 + aCoord.x * atomScale * (iDrawn + 1.5);
-                    y = y1 - aCoord.y * atomScale * (iDrawn + 1.5);
-                    iDrawn++;
-                } else {
-                    x = x1 + (aCoord.y * atomScale * (j + 1.5)) + aCoord.x * atomScale * (-1 - 0.5);
-                    y = y1 + (aCoord.x * atomScale * (j + 1.5)) - aCoord.y * atomScale * (-1 - 0.5);
                 }
                 String text = "";
                 if (j > 1) {
@@ -1179,6 +1204,19 @@ public class SSViewer extends Pane {
                 } else {
                     text = "1";
                 }
+                if (!displayAtomTypes.contains("H"+text)) {
+                    continue;
+                }
+                if (j >= 0) {
+                    x = x1 + aCoord.x * atomScale * (iDrawn + 1.5);
+                    y = y1 - aCoord.y * atomScale * (iDrawn + 1.5);
+                    iDrawn++;
+                } else {
+                    x = x1 + (aCoord.y * atomScale * (j + 1.5)) + aCoord.x * atomScale * (-1 - 0.5);
+                    y = y1 + (aCoord.x * atomScale * (j + 1.5)) - aCoord.y * atomScale * (-1 - 0.5);
+                }
+
+
                 if (!text.isEmpty()) {
                     int active = 3;
                     if (showActiveProp.get()) {
@@ -1389,6 +1427,7 @@ public class SSViewer extends Pane {
 
     public void loadCoordinates(SSLayout ssLayout) {
         List<List<String>> sequences = ssLayout.getSequences();
+        List<List<Residue>> residueList = ssLayout.getResidues();
         this.sequence.clear();
         this.chainList.clear();
         this.ssLayout = ssLayout;
@@ -1400,6 +1439,10 @@ public class SSViewer extends Pane {
             }
             k++;
         }
+        for (var res : residueList) {
+            residues.addAll(res);
+        }
+
         points.clear();
         double[] coords = ssLayout.getValues();
         for (int i = 0; i < coords.length; i += 2) {
