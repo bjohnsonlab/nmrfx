@@ -79,6 +79,9 @@
                     <Button text="-" onAction="#zoomOut"/>
                     <Button text="+" onAction="#zoomIn"/>
                 </ToolBar>
+                    <ToolBar>
+                        <CheckBox fx:id="basesOnCheckBox" text="Show Bases" selected="true"/>
+                    </ToolBar>
                 </VBox>
             </Tab>
             <Tab text="Chooser">

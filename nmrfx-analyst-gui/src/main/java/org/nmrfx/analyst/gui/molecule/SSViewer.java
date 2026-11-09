@@ -1297,7 +1297,7 @@ public class SSViewer extends Pane {
         }
         int iRes = 0;
 
-        if (true) {
+        if (controller.showBases()) {
             for (Point2D point : points) {
                 String resName = sequence.get(iRes);
                 char resChar = resName.charAt(0);

@@ -115,6 +115,8 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     ColorPicker offColorPicker;
 
+    @FXML
+    CheckBox basesOnCheckBox;
     Map<String, ColorPicker> colorPickers;
     SSPredictor ssPredictor = null;
     PeakList peakList = null;
@@ -345,6 +347,12 @@ public class RNASSViewController implements Initializable, StageBasedController,
         for (ColorPicker colorPicker : colorPickers.values()) {
             colorPicker.setOnAction(e -> ssViewer.drawSS());
         }
+
+        basesOnCheckBox.selectedProperty().addListener(e -> ssViewer.drawSS());
+    }
+
+    public boolean showBases() {
+        return basesOnCheckBox.isSelected();
     }
 
     public Map<String, Color> getColors() {
