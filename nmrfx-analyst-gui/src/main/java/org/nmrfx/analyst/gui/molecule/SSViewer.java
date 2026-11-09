@@ -117,6 +117,7 @@ public class SSViewer extends Pane {
     HashMap<Integer, NodeRecord> nodeRecordHashMap = new HashMap<>();
     RNASSViewController controller;
 
+    Map<String, Color> colorMap;
     ContextMenu contextMenu = new ContextMenu();
 
     public enum ColorMode {
@@ -127,7 +128,6 @@ public class SSViewer extends Pane {
     }
 
     ColorMode colorMode = ColorMode.VALUE;
-    Color offColor = Color.GRAY;
 
     public SSViewer(RNASSViewController controller) {
         this.controller = controller;
@@ -307,6 +307,7 @@ public class SSViewer extends Pane {
 
     public void drawSS() {
         drawingGroup.getChildren().clear();
+        colorMap = controller.getColors();
         if (drawMapProp.get()) {
             drawMapLines();
             double[][] predictions = ssPredictor != null ? ssPredictor.getPredictions() : null;
@@ -541,7 +542,7 @@ public class SSViewer extends Pane {
                 Circle circle = nodeRecord.circle;
                 Text text = nodeRecord.text;
                 if (iRes != selectedResidue) {
-                    circle.setFill(Color.GRAY);
+                    circle.setFill(colorMap.get("Off"));
                 }
 
                 if (ssPredictor != null) {
@@ -569,7 +570,7 @@ public class SSViewer extends Pane {
         } else {
             selRes = selectedResidue;
             selRes2 = -1;
-            nodeRecordHashMap.get(selectedResidue).circle.setFill(Color.GRAY);
+            nodeRecordHashMap.get(selectedResidue).circle.setFill(colorMap.get("Off"));
         }
     }
 
@@ -597,7 +598,7 @@ public class SSViewer extends Pane {
             NodeRecord nodeRecord = entry.getValue();
             Circle circle = nodeRecord.circle;
             Text text = nodeRecord.text;
-            Color color = ssLayout.getHingeAngle(nodeRecord.iRes) != null ? nodeRecord.color : Color.GRAY;
+            Color color = ssLayout.getHingeAngle(nodeRecord.iRes) != null ? nodeRecord.color : colorMap.get("Off");
             circle.setFill(color);
             text.setText(nodeRecord.label);
             text.setFont(Font.font(nodeRecord.fontSize));
@@ -615,7 +616,7 @@ public class SSViewer extends Pane {
         colorMode = controller.getColorMode();
         Color color;
         if (colorMode == ColorMode.PROBABILITY) {
-            color = Color.GRAY;
+            color = colorMap.get("Off");
         } else if (colorMode == ColorMode.VALUE) {
             Residue residue = residues.get(iRes);
             Object valueObj = residue.getPropertyObject("value");
@@ -626,7 +627,7 @@ public class SSViewer extends Pane {
                     color = Color.GREEN;
                 }
             } else {
-                color = offColor;
+                color = colorMap.get("Off");
             }
         } else if (colorMode == ColorMode.RESIDUE) {
             Residue residue = residues.get(iRes);
@@ -634,16 +635,13 @@ public class SSViewer extends Pane {
             if (colorObject instanceof Color colorValue) {
                 color = colorValue;
             } else {
-                color = offColor;
+                color = colorMap.get("Off");
             }
         } else {
-            color = switch (text) {
-                case "G" -> Color.LIGHTGREEN;
-                case "C" -> Color.CYAN;
-                case "A" -> Color.ORANGE;
-                case "U", "T" -> Color.MAGENTA;
-                default -> Color.WHITE;
-            };
+            color = colorMap.get(text);
+            if (color == null) {
+                color = Color.WHITE;
+            }
         }
         String label = text;
         if (drawNumbersProp.get()) {
@@ -659,7 +657,7 @@ public class SSViewer extends Pane {
         String aType = hydrogenPredictionProp.get() ? ".H" : ".C";
         String atomSpec = resNum + aType + aName;
         Atom atom = MoleculeBase.getAtomByName(atomSpec);
-        Color color = Color.LIGHTGRAY;
+        Color color = colorMap.get("Off");
         if (atom != null) {
             Double ppm = atom.getPPM();
             Double refPPM = atom.getRefPPM();
@@ -1299,28 +1297,30 @@ public class SSViewer extends Pane {
         }
         int iRes = 0;
 
-        for (Point2D point : points) {
-            String resName = sequence.get(iRes);
-            char resChar = resName.charAt(0);
-            double x = point.getX();
-            double y = point.getY();
-            x = toX(x);
-            y = toY(y);
-            NodeRecord nodeRecord = drawLabelledNode(iRes, resName, String.valueOf(resChar), x, y);
-            int finalIRes = iRes;
-            group.getChildren().add(nodeRecord.node);
-            nodeRecord.node.setOnMousePressed(e -> {
-                setupHingeStart(e, finalIRes);
-                if (e.isPopupTrigger() || e.isControlDown() || e.isSecondaryButtonDown() && (selRes != -1)) {
-                    showNodeMenu(e, nodeRecord, finalIRes);
-                } else if (e.isPrimaryButtonDown()) {
-                    selectResidue(finalIRes);
-                }
-                e.consume();
-            });
+        if (true) {
+            for (Point2D point : points) {
+                String resName = sequence.get(iRes);
+                char resChar = resName.charAt(0);
+                double x = point.getX();
+                double y = point.getY();
+                x = toX(x);
+                y = toY(y);
+                NodeRecord nodeRecord = drawLabelledNode(iRes, resName, String.valueOf(resChar), x, y);
+                int finalIRes = iRes;
+                group.getChildren().add(nodeRecord.node);
+                nodeRecord.node.setOnMousePressed(e -> {
+                    setupHingeStart(e, finalIRes);
+                    if (e.isPopupTrigger() || e.isControlDown() || e.isSecondaryButtonDown() && (selRes != -1)) {
+                        showNodeMenu(e, nodeRecord, finalIRes);
+                    } else if (e.isPrimaryButtonDown()) {
+                        selectResidue(finalIRes);
+                    }
+                    e.consume();
+                });
 
-            nodeRecordHashMap.put(iRes, nodeRecord);
-            iRes++;
+                nodeRecordHashMap.put(iRes, nodeRecord);
+                iRes++;
+            }
         }
         getVectors();
         drawVectors(group);

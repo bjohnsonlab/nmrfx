@@ -15,6 +15,7 @@ import javafx.scene.text.Text;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import org.checkerframework.checker.units.qual.C;
 import org.controlsfx.dialog.ExceptionDialog;
 import org.nmrfx.analyst.gui.molecule.SSViewer;
 import org.nmrfx.analyst.models.ModelFetcher;
@@ -102,6 +103,19 @@ public class RNASSViewController implements Initializable, StageBasedController,
     MenuButton modeMenuButton;
     @FXML
     Label rnaSecStructureScoreLabel;
+
+    @FXML
+    ColorPicker gColorPicker;
+    @FXML
+    ColorPicker cColorPicker;
+    @FXML
+    ColorPicker aColorPicker;
+    @FXML
+    ColorPicker uColorPicker;
+    @FXML
+    ColorPicker offColorPicker;
+
+    Map<String, ColorPicker> colorPickers;
     SSPredictor ssPredictor = null;
     PeakList peakList = null;
 
@@ -320,10 +334,33 @@ public class RNASSViewController implements Initializable, StageBasedController,
             }
             ToolBarUtils.makeFiller(10, 10);
         }
+
+        colorPickers = Map.of("G",gColorPicker, "C",cColorPicker, "A",aColorPicker, "U", uColorPicker, "Off", offColorPicker);
+        gColorPicker.setValue(Color.LIGHTGREEN);
+        cColorPicker.setValue(Color.CYAN);
+        aColorPicker.setValue(Color.ORANGE);
+        uColorPicker.setValue(Color.MAGENTA);
+        offColorPicker.setValue(Color.GRAY);
+
+        for (ColorPicker colorPicker : colorPickers.values()) {
+            colorPicker.setOnAction(e -> ssViewer.drawSS());
+        }
+    }
+
+    public Map<String, Color> getColors() {
+        Map<String, Color> colorMap = new HashMap<>();
+        if (colorPickers != null) {
+            for (var entry : colorPickers.entrySet()) {
+                colorMap.put(entry.getKey(), entry.getValue().getValue());
+            }
+            colorMap.put("T", colorMap.get("U"));
+        }
+        return colorMap;
     }
 
     public SSViewer.ColorMode getColorMode() {
-        return (SSViewer.ColorMode) colorGroup.getSelectedToggle().getUserData();
+        Toggle toggle = colorGroup.getSelectedToggle();
+        return toggle == null ? SSViewer.ColorMode.BASE : (SSViewer.ColorMode) toggle.getUserData();
     }
 
     public void setColorMode(SSViewer.ColorMode colorMode) {

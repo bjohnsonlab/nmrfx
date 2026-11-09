@@ -106,12 +106,26 @@
 
             </Tab>
             <Tab text="Color">
+                <VBox>
                 <ToolBar fx:id="colorBar">
                 </ToolBar>
+                <ToolBar>
+                    <Label>Base Colors</Label>
+                    <Label>G</Label>
+                    <ColorPicker fx:id="gColorPicker" promptText=" Color" styleClass="button" style="-fx-color-label-visible: false;"/>
+                    <Label>C</Label>
+                    <ColorPicker fx:id="cColorPicker" promptText=" Color" styleClass="button" style="-fx-color-label-visible: false;"/>
+                    <Label>A</Label>
+                    <ColorPicker fx:id="aColorPicker" promptText=" Color" styleClass="button" style="-fx-color-label-visible: false;"/>
+                    <Label>U</Label>
+                    <ColorPicker fx:id="uColorPicker" promptText=" Color" styleClass="button" style="-fx-color-label-visible: false;"/>
+                    <Label>Inactive Color</Label>
+                    <ColorPicker fx:id="offColorPicker" promptText=" Color" styleClass="button" style="-fx-color-label-visible: false;"/>
+                </ToolBar>
+                </VBox>
             </Tab>
             <Tab text="Atoms">
                 <VBox>
-
                 <ToolBar fx:id="atomBar">
                 </ToolBar>
                 <ToolBar>
