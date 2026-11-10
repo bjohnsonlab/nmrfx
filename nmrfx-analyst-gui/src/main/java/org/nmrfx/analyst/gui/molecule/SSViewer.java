@@ -29,11 +29,14 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextBoundsType;
 import javafx.scene.transform.Scale;
+import javafx.stage.FileChooser;
 import org.nmrfx.analyst.gui.molecule3D.RNASSViewController;
 import org.nmrfx.chemistry.Atom;
 import org.nmrfx.chemistry.AtomSpecifier;
 import org.nmrfx.chemistry.MoleculeBase;
 import org.nmrfx.chemistry.Residue;
+import org.nmrfx.graphicsio.GroupExporter;
+import org.nmrfx.graphicsio.SVGGraphicsContext;
 import org.nmrfx.structure.chemistry.predict.RNAAttributes;
 import org.nmrfx.structure.chemistry.predict.RNAStats;
 import org.nmrfx.structure.rna.BasePairProbability;
@@ -43,6 +46,7 @@ import org.nmrfx.structure.rna.thermo.RnaPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.util.*;
 
 public class SSViewer extends Pane {
@@ -266,6 +270,18 @@ public class SSViewer extends Pane {
         if (drawingGroup != null) {
             drawingGroup.getChildren().clear();
             infoGroup.getChildren().clear();
+        }
+    }
+
+    public void exportSVG() {
+        FileChooser fileChooser = new FileChooser();
+        File file = fileChooser.showSaveDialog(null);
+        if (file != null) {
+            SVGGraphicsContext svgGC = new SVGGraphicsContext();
+            svgGC.create(pane.getWidth(), pane.getHeight(), file.getPath());
+            GroupExporter groupExporter = new GroupExporter(svgGC);
+            groupExporter.export(drawingGroup);
+            svgGC.saveFile();
         }
     }
 

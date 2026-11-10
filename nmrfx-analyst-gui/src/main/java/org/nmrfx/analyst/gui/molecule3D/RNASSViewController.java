@@ -15,7 +15,6 @@ import javafx.scene.text.Text;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-import org.checkerframework.checker.units.qual.C;
 import org.controlsfx.dialog.ExceptionDialog;
 import org.nmrfx.analyst.gui.molecule.SSViewer;
 import org.nmrfx.analyst.models.ModelFetcher;
@@ -461,8 +460,8 @@ public class RNASSViewController implements Initializable, StageBasedController,
     }
 
     @FXML
-    void printSS() {
-        ssViewer.print();
+    void exportSVG() {
+        ssViewer.exportSVG();
     }
 
     @FXML
