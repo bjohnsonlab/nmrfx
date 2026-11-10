@@ -125,7 +125,7 @@ public class SSLayout implements MultivariateFunction {
 
     }
 
-    static class Loop implements StructureType {
+    class Loop implements StructureType {
 
         final List<Integer> bases;
         final List<Integer> helices;
@@ -142,7 +142,31 @@ public class SSLayout implements MultivariateFunction {
         public int getID() {
             return id;
         }
+
+        public boolean isBulge3() {
+            boolean ok = false;
+            if (helices.size() == 2) {
+                int i0 = bases.get(0);
+                int i1 = bases.get(1);
+                if (basePairRecords[i0].isPaired() && basePairRecords[i1].isPaired()) {
+                    ok = true;
+                }
+            }
+            return ok;
+        }
+        public boolean isBulge5() {
+            boolean ok = false;
+            if (helices.size() == 2) {
+                int i0 = bases.getLast();
+                int i1 = bases.get(bases.size() - 2);
+                if (basePairRecords[i0].isPaired() && basePairRecords[i1].isPaired()) {
+                    ok = true;
+                }
+            }
+            return ok;
+        }
     }
+
     public static List<List<Residue>> setupResidues(Molecule mol) {
         List<List<Residue>> residuesList = new ArrayList<>();
         for (Polymer polymer : mol.getPolymers()) {
@@ -253,8 +277,8 @@ public class SSLayout implements MultivariateFunction {
                     angle -= hingeAngle;
                 }
                 double angleR = Math.toRadians(angle);
-                double x1  = dX1 * Math.cos(angleR) - dY1 * Math.sin(angleR);
-                double y1  = dX1 * Math.sin(angleR) + dY1 * Math.cos(angleR);
+                double x1 = dX1 * Math.cos(angleR) - dY1 * Math.sin(angleR);
+                double y1 = dX1 * Math.sin(angleR) + dY1 * Math.cos(angleR);
                 setXY(hStart.get().startJ, x1, y1);
 
                 doHelix(hStart.get());
@@ -427,7 +451,14 @@ public class SSLayout implements MultivariateFunction {
                 j--;
             } else {
                 Loop loop = findLoop(i, loopBPList);
-                OverlapCircle overlapCircle = setLoopCoords(loop.bases);
+                OverlapCircle overlapCircle;
+                if (loop.isBulge3()) {
+                    overlapCircle = setBulgeCoords(loop, false);
+                } else if (loop.isBulge5()) {
+                    overlapCircle = setBulgeCoords(loop, true);
+                } else {
+                    overlapCircle = setLoopCoords(loop);
+                }
                 overlapCircles.add(overlapCircle);
                 break;
             }
@@ -517,7 +548,159 @@ public class SSLayout implements MultivariateFunction {
     }
 
 
-    OverlapCircle setLoopCoords(List<Integer> bases) {
+        public static double[][] arcPoints(double x1, double y1, double x2, double y2,
+                                           int numPoints, double multiplier) {
+            if (numPoints < 1) {
+                throw new IllegalArgumentException("numPoints must be at least 1");
+            }
+            if (multiplier < 0) {
+                throw new IllegalArgumentException("multiplier must not be negative");
+            }
+
+            double dx = x2 - x1;
+            double dy = y2 - y1;
+            double chord = Math.hypot(dx, dy);
+            if (chord == 0) {
+                throw new IllegalArgumentException("The two points must be distinct");
+            }
+
+            double[][] pts = new double[numPoints][2];
+            int segments = numPoints + 1;
+
+            // Degenerate case: zero bulge is a straight line
+            if (multiplier == 0) {
+                for (int i = 1; i <= numPoints; i++) {
+                    double t = (double) i / segments;
+                    pts[i - 1][0] = x1 + t * dx;
+                    pts[i - 1][1] = y1 + t * dy;
+                }
+                return pts;
+            }
+
+            // Midpoint of the chord and unit normal pointing left of P1 -> P2,
+            // which is the side a clockwise arc from P1 to P2 bulges toward
+            double mx = (x1 + x2) / 2.0;
+            double my = (y1 + y2) / 2.0;
+            double nx = -dy / chord;
+            double ny = dx / chord;
+
+            // Sagitta (height of apex above chord) and radius
+            double h = multiplier * chord;
+            double r = (chord * chord / 4.0 + h * h) / (2.0 * h);
+
+            // Centre lies on the bisector, (h - r) from the midpoint toward the apex
+            double cx = mx + nx * (h - r);
+            double cy = my + ny * (h - r);
+
+            // Total angle swept; negative = clockwise
+            double sweep = -4.0 * Math.atan(2.0 * h / chord);
+            double startAngle = Math.atan2(y1 - cy, x1 - cx);
+
+            for (int i = 1; i <= numPoints; i++) {
+                double a = startAngle + sweep * i / segments;
+                pts[i - 1][0] = cx + r * Math.cos(a);
+                pts[i - 1][1] = cy + r * Math.sin(a);
+            }
+            return pts;
+        }
+
+    OverlapCircle setBulgeCoords(Loop loop, boolean fivePrimeSide) {
+        int i1;
+        int i2;
+        int i3;
+        int i4;
+        if (fivePrimeSide) {
+            int nBase = loop.bases.size();
+            i1 = loop.bases.get(nBase - 1);
+            i2 = loop.bases.get(nBase  - 2);
+            i3 = loop.bases.get(nBase - 3);
+            i4 = loop.bases.getFirst();
+        } else {
+            i1 = loop.bases.get(0);
+            i2 = loop.bases.get(1);
+            i3 = loop.bases.get(2);
+            i4 = loop.bases.getLast();
+        }
+
+        double ix1 = coords[0][i1];
+        double iy1 = coords[1][i1];
+        double jx1 = coords[0][i4];
+        double jy1 = coords[1][i4];
+
+        double dX = ix1 - jx1;
+        double dY = iy1 - jy1;
+        final double deltaX1;
+        final double deltaY1;
+        final double deltaX2;
+        final double deltaY2;
+        final double angle1;
+        final double angle2;
+        double deltaAngle = 10.0;
+        int nLeft = loop.bases.size() - 4;
+        double scale = 1.0 + nLeft / 20.0;
+        if (nLeft > 1) {
+            deltaAngle *= 1.5 * scale;
+        }
+
+        if (fivePrimeSide) {
+            angle1 = Math.toRadians(90 - deltaAngle);
+            angle2 = Math.toRadians(-deltaAngle) * 2.0;
+        } else {
+            angle1 = Math.toRadians(-90 + deltaAngle);
+            angle2 = Math.toRadians(deltaAngle) * 2.0;
+        }
+
+        deltaX1 = dX * Math.cos(angle1) - dY * Math.sin(angle1);
+        deltaY1 = dX * Math.sin(angle1) + dY * Math.cos(angle1);
+        deltaX2 = dX * Math.cos(angle2) - dY * Math.sin(angle2);
+        deltaY2 = dX * Math.sin(angle2) + dY * Math.cos(angle2);
+
+        if (!coordsSet[i2]) {
+            ssClass[i2] = 1;
+            if (deltaAngle > 0.0) {
+                setXY(i2, ix1 + deltaX1 * scale, iy1 + deltaY1 * scale);
+            } else {
+                setXY(i2, jx1 + deltaX1 + deltaX2, jy1 + deltaY1 + deltaY2);
+            }
+        }
+
+        if (!coordsSet[i3]) {
+            ssClass[i3] = 1;
+            if (deltaAngle > 0.0) {
+                setXY(i3, ix1 + deltaX1 * scale - deltaX2, iy1 + deltaY1 * scale - deltaY2);
+            } else {
+                setXY(i3, jx1 + deltaX1, jy1 + deltaY1);
+            }
+        }
+        double x3 = coords[0][i3];
+        double y3 = coords[1][i3];
+        double x4 = coords[0][i4];
+        double y4 = coords[1][i4];
+
+        double arcScale = nLeft == 1 ? 0.5 : scale * 0.8;
+        if (fivePrimeSide) {
+            double[][] xy = arcPoints(x4, y4, x3, y3, nLeft, arcScale);
+            for (int k = 0; k < nLeft; k++) {
+                int i = loop.bases.get(k + 1);
+                if (!coordsSet[i]) {
+                    setXY(i, xy[k][0], xy[k][1]);
+                }
+            }
+        } else {
+            double[][] xy = arcPoints(x3, y3, x4, y4, nLeft, arcScale);
+            for (int k = 0; k < nLeft; k++) {
+                int i = loop.bases.get(k + 3);
+                if (!coordsSet[i]) {
+                    setXY(i, xy[k][0], xy[k][1]);
+                }
+            }
+
+        }
+        return new OverlapCircle(ix1, iy1, 2.0);
+    }
+
+    OverlapCircle setLoopCoords(Loop loop) {
+        List<Integer> bases = loop.bases;
         int loopSize = bases.size();
         double xSum = 0.0;
         double ySum = 0.0;
@@ -648,7 +831,7 @@ public class SSLayout implements MultivariateFunction {
                     break;
                 }
             }
-            ii=0;
+            ii = 0;
             for (int j = lastSet + 1; j < nNuc; j++) {
                 double x0 = coords[0][j - 2];
                 double x1 = coords[0][j - 1];
@@ -685,15 +868,15 @@ public class SSLayout implements MultivariateFunction {
         double sumX = 0.0;
         double sumY = 0.0;
         int n = coords[0].length;
-        for (int i=0;i<n;i++) {
+        for (int i = 0; i < n; i++) {
             sumX += coords[0][i];
             sumY += coords[1][i];
         }
         double centerX = sumX / n;
         double centerY = sumY / n;
         double sumR2 = 0.0;
-        for (int i=0;i<n;i++) {
-            double dX =  coords[0][i] - centerX;
+        for (int i = 0; i < n; i++) {
+            double dX = coords[0][i] - centerX;
             double dY = coords[1][i] - centerY;
             sumR2 += dX * dX + dY * dY;
         }
@@ -712,7 +895,7 @@ public class SSLayout implements MultivariateFunction {
         for (double p : pars) {
             sumPars += Math.abs(p);
         }
-        double value =  overlapWeight * overlap + rgWeight * rG + linearWeight * sumPars;
+        double value = overlapWeight * overlap + rgWeight * rG + linearWeight * sumPars;
         return value;
     }
 
@@ -842,12 +1025,15 @@ public class SSLayout implements MultivariateFunction {
     public void setOverlapWeight(double v) {
         overlapWeight = v;
     }
+
     public void setLinearWeight(double v) {
         linearWeight = v;
     }
+
     public void setRgWeight(double v) {
         rgWeight = v;
     }
+
     public void setInitAngle(double v) {
         initAngle = v;
     }
