@@ -5,8 +5,6 @@
 package org.nmrfx.structure.rna;
 
 import org.apache.commons.math3.analysis.MultivariateFunction;
-import org.apache.commons.math3.geometry.euclidean.twod.Line;
-import org.apache.commons.math3.geometry.euclidean.twod.Vector2D;
 import org.apache.commons.math3.optim.*;
 import org.apache.commons.math3.optim.nonlinear.scalar.GoalType;
 import org.apache.commons.math3.optim.nonlinear.scalar.ObjectiveFunction;
@@ -29,7 +27,6 @@ public class SSLayout implements MultivariateFunction {
     private final double[] baseBondLength;
     StructureType[] structureTypes;
     public int[] ssClass;
-    private int nFree = 0;
     private final double[] values;
     private final double[][] coords;
     private final boolean[] coordsSet;
@@ -48,6 +45,7 @@ public class SSLayout implements MultivariateFunction {
     double linearWeight = 1.0;
     double rgWeight = 0.0;
     double initAngle = 0.0;
+    double bulgeAngle = 0.1;
 
     private Map<Integer, Double> hingeAngles = new HashMap<>();
     List<OverlapCircle> overlapCircles = new ArrayList<>();
@@ -635,13 +633,11 @@ public class SSLayout implements MultivariateFunction {
         final double deltaY2;
         final double angle1;
         final double angle2;
-        double deltaAngle = 10.0;
+        int nSides = loop.bases.size();
+        double maxAngle = (nSides - 2) * 180.0 / nSides - 90.0;
+        double deltaAngle = maxAngle * bulgeAngle;
         int nLeft = loop.bases.size() - 4;
-        double scale = 1.0 + nLeft / 20.0;
-        if (nLeft > 1) {
-            deltaAngle *= 1.5 * scale;
-        }
-
+        double scale = 1.0 + ((nSides - 5.0) / 24) * (1.0 - bulgeAngle) ;
         if (fivePrimeSide) {
             angle1 = Math.toRadians(90 - deltaAngle);
             angle2 = Math.toRadians(-deltaAngle) * 2.0;
@@ -660,7 +656,7 @@ public class SSLayout implements MultivariateFunction {
             if (deltaAngle > 0.0) {
                 setXY(i2, ix1 + deltaX1 * scale, iy1 + deltaY1 * scale);
             } else {
-                setXY(i2, jx1 + deltaX1 + deltaX2, jy1 + deltaY1 + deltaY2);
+                setXY(i2, jx1 + deltaX1 *scale + deltaX2, jy1 + deltaY1 * scale + deltaY2);
             }
         }
 
@@ -669,7 +665,7 @@ public class SSLayout implements MultivariateFunction {
             if (deltaAngle > 0.0) {
                 setXY(i3, ix1 + deltaX1 * scale - deltaX2, iy1 + deltaY1 * scale - deltaY2);
             } else {
-                setXY(i3, jx1 + deltaX1, jy1 + deltaY1);
+                setXY(i3, jx1 + deltaX1 * scale, jy1 + deltaY1 * scale);
             }
         }
         double x3 = coords[0][i3];
@@ -1036,5 +1032,9 @@ public class SSLayout implements MultivariateFunction {
 
     public void setInitAngle(double v) {
         initAngle = v;
+    }
+
+    public void setBulgeAngle(double v) {
+        bulgeAngle = v;
     }
 }
