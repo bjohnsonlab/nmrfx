@@ -1069,6 +1069,7 @@ public class SSViewer extends Pane {
                 double lmy = (y1 + y3) / 2;
                 if (isPaired(iRes)) {
                     Point2D point4 = points.get(basePairAtoms[iRes]);
+                    int bpRes = basePairAtoms[iRes];
                     double x4 = point4.getX();
                     double y4 = point4.getY();
                     deltaX = (x2 - lmx);
@@ -1080,7 +1081,7 @@ public class SSViewer extends Pane {
                     double len1 = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
                     double len24 = Math.sqrt(deltaX24 * deltaX24 + deltaY24 * deltaY24);
                     double lenm4 = Math.sqrt(deltaXm4 * deltaXm4 + deltaYm4 * deltaYm4);
-                    if (len1 < 0.01) {
+                    if (len1 < 0.1) {
                         deltaX = deltaX24;
                         deltaY = deltaY24;
                     } else {
