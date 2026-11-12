@@ -82,9 +82,12 @@
                     <ToolBar>
                         <CheckBox fx:id="basesOnCheckBox" text="Show Bases" selected="true"/>
                         <Pane prefWidth="10"/>
-                        <Label text="Bulge Angle"/>
+                        <Label text="Bulge Angles"/>
                         <Slider fx:id="bulgeSlider" min="0.0" max="1.0" value="0.1"/>
                         <TextField fx:id="bulgeField" prefWidth="60"/>
+                        <Label text="Terminal Angles"/>
+                        <Slider fx:id="terminalSlider" min="0.0" max="90.0" value="5.0"/>
+                        <TextField fx:id="terminalField" prefWidth="60"/>
                     </ToolBar>
                 </VBox>
             </Tab>

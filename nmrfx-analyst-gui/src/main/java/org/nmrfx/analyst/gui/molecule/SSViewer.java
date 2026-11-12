@@ -100,6 +100,7 @@ public class SSViewer extends Pane {
     public final SimpleDoubleProperty initAngleProp = new SimpleDoubleProperty(0.0);
     public final SimpleDoubleProperty atomScaleProp = new SimpleDoubleProperty(0.3);
     public final SimpleDoubleProperty bulgeProp = new SimpleDoubleProperty(0.1);
+    public final SimpleDoubleProperty terminalProp = new SimpleDoubleProperty(5.0);
     private final double linearityScale = 20.0;
 
 
@@ -1542,9 +1543,12 @@ public class SSViewer extends Pane {
         drawSS();
     }
     public void setBulgeAngle() {
-        ssLayout.setBulgeAngle(bulgeProp.get());
-        ssLayout.fillPairsNew();
-        loadCoordinates(ssLayout);
-        drawSS();
+        if (ssLayout != null) {
+            ssLayout.setBulgeAngle(bulgeProp.get());
+            ssLayout.setTerminalAngle(terminalProp.get());
+            ssLayout.fillPairsNew();
+            loadCoordinates(ssLayout);
+            drawSS();
+        }
     }
 }

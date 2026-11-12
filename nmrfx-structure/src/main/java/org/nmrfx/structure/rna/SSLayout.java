@@ -46,6 +46,7 @@ public class SSLayout implements MultivariateFunction {
     double rgWeight = 0.0;
     double initAngle = 0.0;
     double bulgeAngle = 0.1;
+    double terminalAngle;
 
     private Map<Integer, Double> hingeAngles = new HashMap<>();
     List<OverlapCircle> overlapCircles = new ArrayList<>();
@@ -747,10 +748,23 @@ public class SSLayout implements MultivariateFunction {
             for (int j = firstSet - 1; j >= 0; j--) {
                 double x0 = coords[0][j + 2];
                 double x1 = coords[0][j + 1];
-                double x2 = x1 + (x1 - x0);
+                double dX = x1 - x0;
                 double y0 = coords[1][j + 2];
                 double y1 = coords[1][j + 1];
-                double y2 = y1 + (y1 - y0);
+                double dY = y1 - y0;
+                double deltaX1;
+                double deltaY1;
+                double angle = Math.toRadians(-terminalAngle);
+                if (j == (firstSet -1)) {
+                    deltaX1 = dX * Math.cos(angle) - dY * Math.sin(angle);
+                    deltaY1 = dX * Math.sin(angle) + dY * Math.cos(angle);
+                } else {
+                    deltaX1 = dX;
+                    deltaY1 = dY;
+                }
+                double x2 = x1 + deltaX1;
+                double y2 = y1 + deltaY1;
+
                 setXY(j, x2, y2);
                 if (basePairRecords[j].isPaired()) {
                     lastFill = j;
@@ -769,11 +783,24 @@ public class SSLayout implements MultivariateFunction {
                 double x0 = coords[0][j - 2];
                 double x1 = coords[0][j - 1];
                 double dX = x1 - x0;
-                double x2 = x1 + dX;
                 double y0 = coords[1][j - 2];
                 double y1 = coords[1][j - 1];
                 double dY = y1 - y0;
-                double y2 = y1 + dY;
+
+                double deltaX1;
+                double deltaY1;
+                double angle = Math.toRadians(terminalAngle);
+                if (j == (lastSet +1)) {
+                    deltaX1 = dX * Math.cos(angle) - dY * Math.sin(angle);
+                    deltaY1 = dX * Math.sin(angle) + dY * Math.cos(angle);
+                } else {
+                    deltaX1 = dX;
+                    deltaY1 = dY;
+                }
+                double x2 = x1 + deltaX1;
+                double y2 = y1 + deltaY1;
+
+
                 setXY(j, x2, y2);
                 if ((ii % 2) == 1) {
                     double r = Math.sqrt(dX * dX + dY * dY);
@@ -1036,5 +1063,8 @@ public class SSLayout implements MultivariateFunction {
 
     public void setBulgeAngle(double v) {
         bulgeAngle = v;
+    }
+    public void setTerminalAngle(double v) {
+        terminalAngle = v;
     }
 }

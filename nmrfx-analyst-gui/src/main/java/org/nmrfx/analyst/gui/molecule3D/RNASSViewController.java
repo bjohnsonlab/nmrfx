@@ -80,7 +80,11 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     public Slider bulgeSlider;
     @FXML
+    public Slider terminalSlider;
+    @FXML
     public TextField bulgeField;
+    @FXML
+    public TextField terminalField;
 
     @FXML
     Slider atomScaleSlider;
@@ -233,6 +237,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
         bulgeSlider.setValue(0.1);
         bulgeSlider.valueProperty().bindBidirectional(ssViewer.bulgeProp);
 
+        GUIUtils.bindSliderField(terminalSlider, terminalField, "#.#");
+        terminalSlider.setValue(5.0);
+        terminalSlider.valueProperty().bindBidirectional(ssViewer.terminalProp);
+
         GUIUtils.bindSliderField(atomScaleSlider, atomScaleField, "#.##");
         atomScaleSlider.setValue(0.25);
         atomScaleSlider.valueProperty().bindBidirectional(ssViewer.atomScaleProp);
@@ -294,6 +302,9 @@ public class RNASSViewController implements Initializable, StageBasedController,
             updateInitAngle();
         });
         bulgeSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+            ssViewer.setBulgeAngle();
+        });
+        terminalSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
             ssViewer.setBulgeAngle();
         });
         pseudoKnotCheckBox.setOnAction(e -> updateThreshold());
@@ -499,6 +510,8 @@ public class RNASSViewController implements Initializable, StageBasedController,
                 updateDotBracket(dotBracket);
                 SSLayout ssLayout = SSLayout.createLayout(molecule);
                 ssLayout.interpVienna(molecule.getDotBracket());
+                ssLayout.setBulgeAngle(ssViewer.bulgeProp.get());
+                ssLayout.setTerminalAngle(ssViewer.terminalProp.get());
                 ssLayout.fillPairsNew();
                 ssViewer.loadCoordinates(ssLayout);
                 ssViewer.drawSS();
