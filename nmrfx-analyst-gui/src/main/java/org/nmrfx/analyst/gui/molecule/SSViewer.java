@@ -89,6 +89,7 @@ public class SSViewer extends Pane {
     private final SimpleBooleanProperty drawNumbersProp = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty drawProbabilitiesProp = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty drawHingesProp = new SimpleBooleanProperty(false);
+    private final SimpleBooleanProperty drawBaseLengthProp = new SimpleBooleanProperty(false);
     private final SimpleBooleanProperty showActiveProp = new SimpleBooleanProperty(true);
     private final SimpleStringProperty constraintTypeProp = new SimpleStringProperty("All");
     private final List<String> displayAtomTypes = new ArrayList<>();
@@ -183,8 +184,12 @@ public class SSViewer extends Pane {
         return drawProbabilitiesProp;
     }
 
-    public SimpleBooleanProperty getDrawHingesProp() {
+    public SimpleBooleanProperty getDrawAdjustersCheckBox() {
         return drawHingesProp;
+    }
+
+    public SimpleBooleanProperty getDrawBaseLengthProp() {
+        return drawBaseLengthProp;
     }
 
     public SimpleBooleanProperty getShowActiveProp() {
@@ -261,9 +266,9 @@ public class SSViewer extends Pane {
     }
 
 
-    public void clearHinges() {
+    public void clearAllNodeTypes() {
         if (ssLayout != null) {
-            ssLayout.clearHinges();
+            ssLayout.clearAllNodeTypes();
         }
     }
 
@@ -616,7 +621,14 @@ public class SSViewer extends Pane {
             NodeRecord nodeRecord = entry.getValue();
             Circle circle = nodeRecord.circle;
             Text text = nodeRecord.text;
-            Color color = ssLayout.getHingeAngle(nodeRecord.iRes) != null ? nodeRecord.color : colorMap.get("Off");
+            SSLayout.NodeAdjusterType type = ssLayout.getNodeAdjusterType(nodeRecord.iRes);
+            Color color = switch (type) {
+                case OFF -> Color.LIGHTGRAY;
+                case HINGE -> Color.GREEN;
+                case BASE_LENGTH -> Color.MAGENTA;
+                case BULGE_ANGLE -> Color.ORANGE;
+                case NONPAIR_ANGLE -> Color.ORANGE;
+            };
             circle.setFill(color);
             text.setText(nodeRecord.label);
             text.setFont(Font.font(nodeRecord.fontSize));
@@ -719,10 +731,46 @@ public class SSViewer extends Pane {
         mouseStartY = e.getSceneY();
         mouseStartRes = finalIRes;
         int bp = basePairAtoms[mouseStartRes];
-        hingeStart = ssLayout.getHingeAngle(mouseStartRes);
-        if ((bp != -1) && (hingeStart != null)) {
+        hingeStart = null;
+        Point2D pointB1;
+        if (drawHingesProp.get()) {
+            SSLayout.NodeAdjusterType type = ssLayout.getNodeAdjusterType(mouseStartRes);
             Point2D pointA1 = toXY(points.get(mouseStartRes));
-            Point2D pointB1 = toXY(points.get(bp));
+            switch (type) {
+                case HINGE: {
+                    hingeStart = ssLayout.getHingeAngle(mouseStartRes);
+                    pointB1 = toXY(points.get(bp));
+                    break;
+                }
+                case BASE_LENGTH: {
+                    hingeStart = ssLayout.getBaseLength(mouseStartRes);
+                    pointB1 = isPaired(mouseStartRes - 1) ? toXY(points.get(mouseStartRes - 1)) : toXY(points.get(mouseStartRes + 1));
+                    break;
+                }
+                case NONPAIR_ANGLE: {
+                    hingeStart = ssLayout.getNonPairAngle(mouseStartRes);
+                    int iDelta;
+                    if ((mouseStartRes > 1) && (isPaired(mouseStartRes - 2))) {
+                        iDelta = -1;
+                    } else if ((mouseStartRes < basePairs.length - 2) && (isPaired(mouseStartRes + 2))) {
+                        iDelta = 1;
+                    } else {
+                        return;
+                    }
+                    pointB1 = toXY(points.get(mouseStartRes + iDelta));
+                    break;
+                }
+                case BULGE_ANGLE: {
+                    hingeStart = ssLayout.getBulgeAngle(mouseStartRes);
+                    if (Double.isInfinite(hingeStart)) {
+                        hingeStart = bulgeProp.get();
+                    }
+                    pointB1 = toXY(points.get(bp));
+                    break;
+                }
+                default:
+                    return;
+            }
             double dX = mouseStartX - pointA1.getX();
             double dY = mouseStartY - pointA1.getY();
             pointB = new Point2D(mouseStartX, mouseStartY);
@@ -750,19 +798,62 @@ public class SSViewer extends Pane {
 
 
     void dragHinge(MouseEvent mouseEvent) {
-        if (!drawHingesProp.get() || (mouseStartRes < 0) || (hingeStart == null)) {
-            return;
-        }
-        Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
-        double delta = distanceToProjectionFromB(pointA, pointB, pointC);
+        System.out.println(drawHingesProp.get() + " " + drawBaseLengthProp.get() + " " + mouseStartRes + " " + hingeStart);
+        if (drawHingesProp.get() && (mouseStartRes >= 0) && (hingeStart != null)) {
+            SSLayout.NodeAdjusterType type = ssLayout.getNodeAdjusterType(mouseStartRes);
+            switch (type) {
+                case SSLayout.NodeAdjusterType.HINGE: {
+                    Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
+                    double delta = distanceToProjectionFromB(pointA, pointB, pointC);
 
-        double newAngle = Math.clamp(hingeStart - delta / 2.0, -30.0, 30.0);
-        newAngle = Math.round(newAngle / 2.0) * 2.0;
-        ssLayout.setHingeAngle(mouseStartRes, newAngle);
-        ssLayout.fillPairsNew();
-        loadCoordinates(ssLayout);
-        drawSS();
-        showHinges();
+                    double newAngle = Math.clamp(hingeStart - delta / 2.0, -30.0, 30.0);
+                    newAngle = Math.round(newAngle / 2.0) * 2.0;
+                    ssLayout.setHingeAngle(mouseStartRes, newAngle);
+                    break;
+                }
+                case SSLayout.NodeAdjusterType.BASE_LENGTH: {
+                    Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
+                    double delta = distanceToProjectionFromB(pointA, pointB, pointC) / 50.0;
+                    double newLength = Math.clamp(hingeStart - delta / 2.0, 0.5, 3.0);
+                    System.out.println(delta + " " + newLength);
+                    ssLayout.setBaseLength(mouseStartRes, newLength);
+                    break;
+                }
+                case SSLayout.NodeAdjusterType.NONPAIR_ANGLE: {
+                    Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
+                    Point2D v1 = pointC.subtract(pointA);
+                    Point2D v2 = pointB.subtract(pointA);
+
+                    // Calculate 2D cross product (determinant) and dot product
+                    double cross = (v1.getX() * v2.getY()) - (v1.getY() * v2.getX());
+                    double dot = v1.dotProduct(v2);
+
+                    // Compute angle in radians (-PI to PI) and convert to degrees
+                    double angle = Math.toDegrees(Math.atan2(cross, dot));
+                    if (angle > 90.0) {
+                        angle = (angle -180);
+                    } else if (angle < -90.0) {
+                        angle = (angle + 180.0);
+                    }
+                    double newLength = Math.clamp(hingeStart + angle, -20.0, 20.0);
+                    System.out.println(angle + " " + newLength);
+                    ssLayout.setNonPairedAngle(mouseStartRes, newLength);
+                    break;
+                }
+                case SSLayout.NodeAdjusterType.BULGE_ANGLE: {
+                    Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
+                    double delta = distanceToProjectionFromB(pointA, pointB, pointC) / 15.0;
+                    double newBulgeAngle = Math.clamp(hingeStart - delta / 2.0, 0.0, 1.0);
+                    System.out.println(delta + " " + newBulgeAngle);
+                    ssLayout.setBulgeAngle(mouseStartRes, newBulgeAngle);
+                    break;
+                }
+            }
+            ssLayout.fillPairsNew();
+            loadCoordinates(ssLayout);
+            drawSS();
+            showHinges();
+        }
     }
 
 
@@ -986,6 +1077,7 @@ public class SSViewer extends Pane {
         }
         return lastSet;
     }
+
     void fillEnds() {
         int nRes = points.size();
 
@@ -1076,9 +1168,9 @@ public class SSViewer extends Pane {
                     deltaX = (x2 - lmx);
                     deltaY = (y2 - lmy);
                     double deltaX24 = (x2 - x4);
-                    double deltaY24= (y2 - y4);
+                    double deltaY24 = (y2 - y4);
                     double deltaXm4 = (x4 - lmx);
-                    double deltaYm4= (y4 - lmy);
+                    double deltaYm4 = (y4 - lmy);
                     double len1 = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
                     double len24 = Math.sqrt(deltaX24 * deltaX24 + deltaY24 * deltaY24);
                     double lenm4 = Math.sqrt(deltaXm4 * deltaXm4 + deltaYm4 * deltaYm4);
@@ -1221,7 +1313,7 @@ public class SSViewer extends Pane {
                 } else {
                     text = "1";
                 }
-                if (!displayAtomTypes.contains("H"+text)) {
+                if (!displayAtomTypes.contains("H" + text)) {
                     continue;
                 }
                 if (j >= 0) {
@@ -1542,6 +1634,7 @@ public class SSViewer extends Pane {
         loadCoordinates(ssLayout);
         drawSS();
     }
+
     public void setBulgeAngle() {
         if (ssLayout != null) {
             ssLayout.setBulgeAngle(bulgeProp.get());

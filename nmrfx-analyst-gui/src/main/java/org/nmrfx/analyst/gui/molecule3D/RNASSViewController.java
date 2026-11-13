@@ -97,7 +97,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     CheckBox mapDisplayCheckBox;
     @FXML
-    CheckBox hingesCheckBox;
+    CheckBox adjustersCheckBox;
     CheckMenuItem frozenCheckBox = new CheckMenuItem("Frozen");
     CheckMenuItem activeCheckBox = new CheckMenuItem("Active");
     CheckMenuItem numbersCheckBox = new CheckMenuItem("Numbers");
@@ -206,7 +206,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssBorderPane.setCenter(ssViewer);
         ssViewer.getDrawNumbersProp().bind(numbersCheckBox.selectedProperty());
         ssViewer.getDrawProbabilitiesProp().bind(probabilitiesCheckBox.selectedProperty());
-        ssViewer.getDrawHingesProp().bind(hingesCheckBox.selectedProperty());
+        ssViewer.getDrawAdjustersCheckBox().bind(adjustersCheckBox.selectedProperty());
         ssViewer.getShowActiveProp().bind(activeCheckBox.selectedProperty());
         dotBracketField.setEditable(true);
         dotBracketField.textProperty().addListener(e -> dotBracketFieldChanged());
@@ -259,7 +259,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         modeMenuButton.getItems().add(probabilitiesCheckBox);
         modeMenuButton.getItems().add(activeCheckBox);
         modeMenuButton.getItems().add(frozenCheckBox);
-        hingesCheckBox.setOnAction(e -> ssViewer.revertToOriginal(false));
+        adjustersCheckBox.setOnAction(e -> ssViewer.revertToOriginal(false));
         Menu predictionMenu = new Menu("Predictions");
         modeMenuButton.getItems().add(predictionMenu);
         RadioMenuItem hydrogenMenuItem = new RadioMenuItem("Show H-predictions");
@@ -502,7 +502,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
                 initWithAllDots();
             }
             String dotBracket = molecule.getDotBracket();
-            ssViewer.clearHinges();
+            ssViewer.clearAllNodeTypes();
             if (dotBracket.isEmpty()) {
                 Alert alert = new Alert(Alert.AlertType.ERROR, "No RNA present", ButtonType.CLOSE);
                 alert.showAndWait();

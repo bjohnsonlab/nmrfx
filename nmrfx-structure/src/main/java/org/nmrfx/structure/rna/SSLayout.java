@@ -48,7 +48,17 @@ public class SSLayout implements MultivariateFunction {
     double bulgeAngle = 0.1;
     double terminalAngle;
 
+    public enum NodeAdjusterType {
+        OFF,
+        HINGE,
+        BASE_LENGTH,
+        NONPAIR_ANGLE,
+        BULGE_ANGLE;
+    }
     private Map<Integer, Double> hingeAngles = new HashMap<>();
+    private Map<Integer, Double> baseLengths = new HashMap<>();
+    private Map<Integer, Double> bulgeAngles = new HashMap<>();
+    private Map<Integer, Double> nonPairedAngles = new HashMap<>();
     List<OverlapCircle> overlapCircles = new ArrayList<>();
 
     record OverlapCircle(double x, double y, double r) {
@@ -488,8 +498,25 @@ public class SSLayout implements MultivariateFunction {
         return loop;
     }
 
-    public void clearHinges() {
+    public NodeAdjusterType getNodeAdjusterType(int i) {
+        if (getHingeAngle(i) != null) {
+            return NodeAdjusterType.HINGE;
+        } else if (getBaseLength(i) != null) {
+            return NodeAdjusterType.BASE_LENGTH;
+        } else if (getBulgeAngle(i) != null) {
+            return NodeAdjusterType.BULGE_ANGLE;
+        } else if (getNonPairAngle(i) != null) {
+            return NodeAdjusterType.NONPAIR_ANGLE;
+        } else {
+            return NodeAdjusterType.OFF;
+        }
+    }
+
+    public void clearAllNodeTypes() {
         hingeAngles.clear();
+        baseLengths.clear();
+        bulgeAngles.clear();
+        nonPairedAngles.clear();
     }
 
     public Double getHingeAngle(int i) {
@@ -499,6 +526,35 @@ public class SSLayout implements MultivariateFunction {
     public void setHingeAngle(int i, double newValue) {
         if (hingeAngles.containsKey(i)) {
             hingeAngles.put(i, newValue);
+        }
+    }
+    public Double getBaseLength(int i) {
+        return baseLengths.get(i);
+    }
+
+    public void setBaseLength(int i, double newValue) {
+        if (baseLengths.containsKey(i)) {
+            baseLengths.put(i, newValue);
+        }
+    }
+
+    public Double getBulgeAngle(int i) {
+        return bulgeAngles.get(i);
+    }
+
+    public void setBulgeAngle(int i, double newValue) {
+        if (bulgeAngles.containsKey(i)) {
+            bulgeAngles.put(i, newValue);
+        }
+    }
+
+    public Double getNonPairAngle(int i) {
+        return nonPairedAngles.get(i);
+    }
+
+    public void setNonPairedAngle(int i, double newValue) {
+        if (nonPairedAngles.containsKey(i)) {
+            nonPairedAngles.put(i, newValue);
         }
     }
 
@@ -608,17 +664,24 @@ public class SSLayout implements MultivariateFunction {
         int i2;
         int i3;
         int i4;
+        double useAngle;
         if (fivePrimeSide) {
             int nBase = loop.bases.size();
             i1 = loop.bases.get(nBase - 1);
             i2 = loop.bases.get(nBase  - 2);
             i3 = loop.bases.get(nBase - 3);
             i4 = loop.bases.getFirst();
+            useAngle = bulgeAngles.computeIfAbsent(i3, k -> new Double(Double.POSITIVE_INFINITY));
         } else {
             i1 = loop.bases.get(0);
             i2 = loop.bases.get(1);
             i3 = loop.bases.get(2);
             i4 = loop.bases.getLast();
+            useAngle = bulgeAngles.computeIfAbsent(i2, k -> new Double(Double.POSITIVE_INFINITY));
+        }
+
+        if (Double.isInfinite(useAngle)) {
+            useAngle = bulgeAngle;
         }
 
         double ix1 = coords[0][i1];
@@ -635,10 +698,11 @@ public class SSLayout implements MultivariateFunction {
         final double angle1;
         final double angle2;
         int nSides = loop.bases.size();
+        useAngle = Math.clamp(useAngle, 0.0, 1.0);
         double maxAngle = (nSides - 2) * 180.0 / nSides - 90.0;
-        double deltaAngle = maxAngle * bulgeAngle;
+        double deltaAngle = maxAngle * useAngle;
         int nLeft = loop.bases.size() - 4;
-        double scale = 1.0 + ((nSides - 5.0) / 24) * (1.0 - bulgeAngle) ;
+        double scale = 1.0 + ((nSides - 5.0) / 24) * (1.0 - useAngle) ;
         if (fivePrimeSide) {
             angle1 = Math.toRadians(90 - deltaAngle);
             angle2 = Math.toRadians(-deltaAngle) * 2.0;
@@ -745,22 +809,35 @@ public class SSLayout implements MultivariateFunction {
     int fillPrevious(int firstSet) {
         int lastFill = 0;
         if ((nSet < nNuc)) {
+            double baseMul = baseLengths.computeIfAbsent(firstSet - 1, k -> new Double(1.0));
+            double nonPairAngle = nonPairedAngles.computeIfAbsent(firstSet - 2, k -> new Double(10.0));
+
+            Double scale = 1.0;
             for (int j = firstSet - 1; j >= 0; j--) {
                 double x0 = coords[0][j + 2];
                 double x1 = coords[0][j + 1];
-                double dX = x1 - x0;
+                double dX = (x1 - x0);
                 double y0 = coords[1][j + 2];
                 double y1 = coords[1][j + 1];
-                double dY = y1 - y0;
+                double dY = (y1 - y0);
+                double len = Math.sqrt(dX * dX + dY * dY);
+                if (scale == null) {
+                    scale = len;
+                }
+                dX = dX * scale / len * baseMul;
+                dY = dY * scale / len * baseMul;
+
                 double deltaX1;
                 double deltaY1;
-                double angle = Math.toRadians(-terminalAngle);
                 if (j == (firstSet -1)) {
+                    double angle = Math.toRadians(-terminalAngle);
                     deltaX1 = dX * Math.cos(angle) - dY * Math.sin(angle);
                     deltaY1 = dX * Math.sin(angle) + dY * Math.cos(angle);
                 } else {
-                    deltaX1 = dX;
-                    deltaY1 = dY;
+                    double angle = Math.toRadians(-nonPairAngle);
+
+                    deltaX1 = dX * Math.cos(angle) - dY * Math.sin(angle);
+                    deltaY1 = dX * Math.sin(angle) + dY * Math.cos(angle);
                 }
                 double x2 = x1 + deltaX1;
                 double y2 = y1 + deltaY1;
@@ -779,23 +856,37 @@ public class SSLayout implements MultivariateFunction {
         int lastFill = nNuc - 1;
         if ((nSet < nNuc)) {
             int ii = 0;
+            double baseMul = baseLengths.computeIfAbsent(lastSet + 1, k -> new Double(1.0));
+            double nonPairAngle = nonPairedAngles.computeIfAbsent(lastSet + 2, k -> new Double(10.0));
+
+            Double scale = 1.0;
+
             for (int j = lastSet + 1; j < nNuc; j++) {
                 double x0 = coords[0][j - 2];
                 double x1 = coords[0][j - 1];
-                double dX = x1 - x0;
+                double dX = (x1 - x0) * baseMul;
                 double y0 = coords[1][j - 2];
                 double y1 = coords[1][j - 1];
-                double dY = y1 - y0;
+                double dY = (y1 - y0) * baseMul;
+
+                double len = Math.sqrt(dX * dX + dY * dY);
+                if (scale == null) {
+                    scale = len;
+                }
+                dX = dX * scale / len * baseMul;
+                dY = dY * scale / len * baseMul;
+
 
                 double deltaX1;
                 double deltaY1;
-                double angle = Math.toRadians(terminalAngle);
                 if (j == (lastSet +1)) {
+                    double angle = Math.toRadians(terminalAngle);
                     deltaX1 = dX * Math.cos(angle) - dY * Math.sin(angle);
                     deltaY1 = dX * Math.sin(angle) + dY * Math.cos(angle);
                 } else {
-                    deltaX1 = dX;
-                    deltaY1 = dY;
+                    double angle = Math.toRadians(nonPairAngle);
+                    deltaX1 = dX * Math.cos(angle) - dY * Math.sin(angle);
+                    deltaY1 = dX * Math.sin(angle) + dY * Math.cos(angle);
                 }
                 double x2 = x1 + deltaX1;
                 double y2 = y1 + deltaY1;

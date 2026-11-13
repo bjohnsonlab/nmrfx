@@ -60,7 +60,7 @@
                 <VBox>
 
                 <ToolBar>
-                    <CheckBox fx:id="hingesCheckBox" text="Hinges"/>
+                    <CheckBox fx:id="adjustersCheckBox" text="Adjusters"/>
                     <MenuButton text="Arrange">
                         <items>
                             <MenuItem text="Compact" onAction="#compact"/>
