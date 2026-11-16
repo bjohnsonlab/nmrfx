@@ -101,7 +101,7 @@ public class SSViewer extends Pane {
     public final SimpleDoubleProperty initAngleProp = new SimpleDoubleProperty(0.0);
     public final SimpleDoubleProperty atomScaleProp = new SimpleDoubleProperty(0.3);
     public final SimpleDoubleProperty bulgeProp = new SimpleDoubleProperty(0.1);
-    public final SimpleDoubleProperty terminalProp = new SimpleDoubleProperty(5.0);
+    public final SimpleDoubleProperty terminalProp = new SimpleDoubleProperty(90.0);
     private final double linearityScale = 20.0;
 
 
@@ -627,7 +627,7 @@ public class SSViewer extends Pane {
                 case HINGE -> Color.GREEN;
                 case BASE_LENGTH -> Color.MAGENTA;
                 case BULGE_ANGLE -> Color.ORANGE;
-                case NONPAIR_ANGLE -> Color.ORANGE;
+                case NONPAIR_ANGLE -> Color.BLUE;
             };
             circle.setFill(color);
             text.setText(nodeRecord.label);
