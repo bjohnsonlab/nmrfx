@@ -1592,7 +1592,7 @@ public class SSViewer extends Pane {
         ssLayout.setRgWeight(2.0);
         ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
         ssLayout.setOverlapWeight(20.0);
-        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 5.0, 0);
         loadCoordinates(ssLayout);
         drawSS();
     }
@@ -1601,7 +1601,7 @@ public class SSViewer extends Pane {
         ssLayout.setRgWeight(-5.0);
         ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
         ssLayout.setOverlapWeight(20.0);
-        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 5.0, 0);
         loadCoordinates(ssLayout);
         drawSS();
     }
@@ -1610,7 +1610,7 @@ public class SSViewer extends Pane {
         ssLayout.setRgWeight(0.0);
         ssLayout.setLinearWeight(linearityProp.get() / linearityScale);
         ssLayout.setOverlapWeight(20.0);
-        ssLayout.refineCMAES(2000, 1.0e-6, 10, 2.0, 0);
+        ssLayout.refineCMAES(2000, 1.0e-6, 10, 5.0, 0);
         loadCoordinates(ssLayout);
         drawSS();
     }

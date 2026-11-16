@@ -1238,7 +1238,7 @@ public class SSLayout implements MultivariateFunction {
             start[i] = 0.0;
             lower[i] = -maxAngle;
             upper[i] = maxAngle;
-            lSigma[i] = 5.0;
+            lSigma[i] = 10.0;
             hingeList[i] = entry.getKey();
             i++;
         }
