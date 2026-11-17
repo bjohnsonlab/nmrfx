@@ -47,6 +47,8 @@ public class SSLayout implements MultivariateFunction {
     double initAngle = 0.0;
     double bulgeAngle = 0.1;
     double terminalAngle;
+    List<HelixBounds> helixBoundsList = new ArrayList<>();
+    List<Loop> loopList = new ArrayList<>();
 
     public enum NodeAdjusterType {
         OFF,
@@ -68,7 +70,7 @@ public class SSLayout implements MultivariateFunction {
             double dY = y - overlapCircle.y;
             double distance = Math.sqrt(dX * dX + dY * dY);
             double overlap = 0.0;
-            double sumRadii = (r + overlapCircle.r) * 1.05;
+            double sumRadii = (r + overlapCircle.r) * 1.5;
             if (distance < sumRadii) {
                 overlap = sumRadii - distance;
             }
@@ -142,25 +144,39 @@ public class SSLayout implements MultivariateFunction {
     class Loop implements StructureType {
 
         final List<Integer> bases;
-        final List<Integer> helices;
+        final List<HelixBounds> helices;
         final List<Integer> helixLoopPos;
         final int id;
+        HelixBounds startHelix = null;
+        OverlapCircle overlapCircle;
 
-        Loop(List<Integer> bases, List<Integer> helices, List<Integer> helixLoopPos, int iLoop) {
+        Loop(List<Integer> bases, List<HelixBounds> helices, List<Integer> helixLoopPos, int iLoop) {
             this.bases = new ArrayList<>(bases);
             this.helices = new ArrayList<>(helices);
             this.helixLoopPos = new ArrayList<>(helixLoopPos);
-
             id = iLoop;
+            loopList.add(this);
+        }
+
+        void setOverlapCircle(OverlapCircle overlapCircle) {
+            this.overlapCircle = overlapCircle;
         }
 
         public int getID() {
             return id;
         }
 
+        public void startHelix(HelixBounds helixBounds) {
+            this.startHelix = helixBounds;
+        }
+
+        public HelixBounds startHelix() {
+            return startHelix;
+        }
+
         public boolean isBulge3() {
             boolean ok = false;
-            if (helices.size() == 2) {
+            if (helices.size() == 1) {
                 int i0 = bases.get(0);
                 int i1 = bases.get(1);
                 if (basePairRecords[i0].isPaired() && basePairRecords[i1].isPaired()) {
@@ -172,7 +188,7 @@ public class SSLayout implements MultivariateFunction {
 
         public boolean isBulge5() {
             boolean ok = false;
-            if (helices.size() == 2) {
+            if (helices.size() == 1) {
                 int i0 = bases.getLast();
                 int i1 = bases.get(bases.size() - 2);
                 if (basePairRecords[i0].isPaired() && basePairRecords[i1].isPaired()) {
@@ -185,11 +201,12 @@ public class SSLayout implements MultivariateFunction {
         public int getMaxHelix() {
             int maxSize = 0;
             int maxI = -1;
-            for (int i = 0; i < helices.size(); i += 2) {
-                int helixSize = helices.get(i + 1) - helices.get(i);
+            for (int i = 0; i < helices.size(); i++) {
+                HelixBounds helixBounds = helices.get(i);
+                int helixSize = helixBounds.size();
                 if (helixSize > maxSize) {
                     maxSize = helixSize;
-                    maxI = i / 2;
+                    maxI = i;
                 }
             }
             return maxI;
@@ -222,7 +239,7 @@ public class SSLayout implements MultivariateFunction {
         }
 
         public int getNHelices() {
-            return helices.size() / 2;
+            return helices.size();
         }
     }
 
@@ -333,6 +350,8 @@ public class SSLayout implements MultivariateFunction {
         Arrays.fill(structureTypes, null);
         Arrays.fill(ssClass, 0);
         overlapCircles.clear();
+        helixBoundsList.clear();
+        loopList.clear();
         try {
             HelixBounds startSearch = new HelixBounds(0, nNuc - 1);
             var hStart = findStart(startSearch);
@@ -398,7 +417,82 @@ public class SSLayout implements MultivariateFunction {
         }
     }
 
-    record HelixBounds(int startI, int startJ) {
+    final class HelixBounds {
+        private final int startI;
+        private final int startJ;
+        private final int id;
+        private Loop startLoop = null;
+        private Loop endLoop = null;
+        private  int endI;
+        private  int endJ;
+        private final List<OverlapCircle> overlapCircles = new ArrayList<>();
+
+        HelixBounds(int startI, int startJ) {
+            this.startI = startI;
+            this.startJ = startJ;
+            this.id = helixBoundsList.size();
+            this.startLoop = startLoop;
+            helixBoundsList.add(this);
+        }
+
+        void startLoop(Loop startLoop) {
+            this.startLoop = startLoop;
+        }
+
+        Loop startLoop() {
+            return startLoop;
+        }
+
+        void endLoop(Loop endLoop) {
+            this.endLoop = endLoop;
+        }
+
+        Loop endLoop() {
+            return endLoop;
+        }
+
+
+        int size() {
+                return Math.abs(startJ - startI);
+            }
+
+        public int startI() {
+            return startI;
+        }
+
+        public int startJ() {
+            return startJ;
+        }
+
+        public void end(int i, int j) {
+            endI = i;
+            endJ = j;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (obj == this) return true;
+            if (obj == null || obj.getClass() != this.getClass()) return false;
+            var that = (HelixBounds) obj;
+            return this.startI == that.startI &&
+                    this.startJ == that.startJ;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(startI, startJ);
+        }
+
+        @Override
+        public String toString() {
+            return "HelixBounds[" +
+                    "startI=" + startI + ", " +
+                    "startJ=" + startJ + ']';
+        }
+
+        void addOverlapCircle(OverlapCircle overlapCircle) {
+            overlapCircles.add(overlapCircle);
+        }
     }
 
     Optional<HelixBounds> findPreviousHelix(int start) {
@@ -458,20 +552,22 @@ public class SSLayout implements MultivariateFunction {
     }
 
     void doHelix(HelixBounds helixBounds) {
-        List<Integer> helixStarts = new ArrayList<>();
-        helixStarts.add(helixBounds.startI);
-        helixStarts.add(helixBounds.startJ);
+        List<HelixBounds> helixStarts = new ArrayList<>();
+        helixStarts.add(helixBounds);
 
         ssClass[helixBounds.startI] = 1;
         ssClass[helixBounds.startJ] = 1;
 
+        Loop startLoop = null;
         while (!helixStarts.isEmpty()) {
-            int i = helixStarts.get(0);
-            int j = helixStarts.get(1);
-            List<Integer> thisList = analyzeHelix(i, j);
+            HelixBounds hB = helixStarts.get(0);
+            Optional<Loop> optLoop = analyzeHelix(hB, startLoop);
             helixStarts.remove(0);
-            helixStarts.remove(0);
-            helixStarts.addAll(thisList);
+            if (optLoop.isPresent()) {
+                Loop loop = optLoop.get();
+                helixStarts.addAll(loop.helices);
+                startLoop = loop;
+            }
         }
     }
 
@@ -485,17 +581,21 @@ public class SSLayout implements MultivariateFunction {
         coordsSet[i] = true;
     }
 
-    List<Integer> analyzeHelix(int startI, int startJ) {
-        List<Integer> loopBPList = new ArrayList<>();
+    Optional<Loop> analyzeHelix(HelixBounds helixBounds, Loop startLoop) {
+        int startI = helixBounds.startI;
+        int startJ = helixBounds.startJ;
+        helixBounds.startLoop(startLoop);
         int j = startJ;
         double deltaAngle = hingeAngles.computeIfAbsent(startI + 1, k -> new Double(0.0));
         int nPos = 0;
+        Loop loop = null;
 
         for (int i = startI; i <= startJ; i++) {
             if (nSet >= nNuc) {
                 break;
             }
             if ((basePairRecords[i + 1].isPaired()) && (basePairRecords[j - 1].isPaired()) && (basePairRecords[i + 1].end == (j - 1))) {
+                helixBounds.end(i +1, j - 1);
                 if (coordsSet[i + 1]) {
                     break;
                 }
@@ -512,32 +612,32 @@ public class SSLayout implements MultivariateFunction {
                     double dY = y1 - y2;
                     double radius = Math.sqrt(dX * dX + dY * dY);
                     OverlapCircle overlapCircle = new OverlapCircle(xCenter, yCenter, radius);
-                    overlapCircles.add(overlapCircle);
+                    helixBounds.addOverlapCircle(overlapCircle);
                 }
                 nPos++;
                 j--;
             } else {
-                Loop loop = findLoop(i, loopBPList);
-                OverlapCircle overlapCircle;
+                loop = findLoop(i);
+                loop.startHelix(helixBounds);
+                helixBounds.endLoop(loop);
                 if (loop.isBulge3()) {
-                    overlapCircle = setBulgeCoords(loop, false);
+                     setBulgeCoords(loop, false);
                 } else if (loop.isBulge5()) {
-                    overlapCircle = setBulgeCoords(loop, true);
+                    setBulgeCoords(loop, true);
                 } else {
-                    overlapCircle = setLoopCoords(loop);
+                     setLoopCoords(loop);
                 }
-                overlapCircles.add(overlapCircle);
                 break;
             }
         }
 
 
-        return loopBPList;
+        return Optional.ofNullable(loop);
     }
 
-    Loop findLoop(int i, List<Integer> loopBPList) {
+    Loop findLoop(int i) {
         List<Integer> bases = new ArrayList<>();
-        loopBPList.clear();
+        List<HelixBounds> loopBPList = new ArrayList<>();
         bases.add(i);
         int k = i + 1;
         List<Integer> helixLoopPos = new ArrayList<>();
@@ -545,8 +645,8 @@ public class SSLayout implements MultivariateFunction {
             bases.add(k);
             if (basePairRecords[k].isPaired()) {
                 helixLoopPos.add(bases.size() - 1);
-                loopBPList.add(k);
-                loopBPList.add(basePairRecords[k].end());
+                HelixBounds helixBounds = new HelixBounds(k, basePairRecords[k].end());
+                loopBPList.add(helixBounds);
                 bases.add(basePairRecords[k].end());
                 k = basePairRecords[k].end();
             }
@@ -724,7 +824,7 @@ public class SSLayout implements MultivariateFunction {
         return pts;
     }
 
-    OverlapCircle setBulgeCoords(Loop loop, boolean fivePrimeSide) {
+    void setBulgeCoords(Loop loop, boolean fivePrimeSide) {
         int i1;
         int i2;
         int i3;
@@ -822,16 +922,16 @@ public class SSLayout implements MultivariateFunction {
             }
 
         }
-        return new OverlapCircle(ix1, iy1, 2.0);
+        OverlapCircle overlapCircle =  new OverlapCircle(ix1, iy1, 2.0);
+        loop.setOverlapCircle(overlapCircle);
     }
 
-    OverlapCircle setLoopCoords(Loop loop) {
+    void setLoopCoords(Loop loop) {
         int helixMaxPos = loop.getMaxHelix();
         if (helixMaxPos >= 0) {
-            return setLoopWithHelixCoords(loop);
-
+             setLoopWithHelixCoords(loop);
         } else {
-            return setLoopNoHelixCoords(loop);
+             setLoopNoHelixCoords(loop);
         }
     }
 
@@ -924,7 +1024,7 @@ public class SSLayout implements MultivariateFunction {
     }
 
 
-    OverlapCircle setLoopWithHelixCoords(Loop loop) {
+    void setLoopWithHelixCoords(Loop loop) {
         List<Integer> bases = loop.bases;
         int loopSize = bases.size();
         int[] nSideHelices = loop.getNSideHelices();
@@ -972,11 +1072,11 @@ public class SSLayout implements MultivariateFunction {
                 ssClass[b2] = 2;
             }
         }
-        return new OverlapCircle(center[0], center[1], radius);
-
+        OverlapCircle overlapCircle =  new OverlapCircle(center[0], center[1], radius);
+        loop.setOverlapCircle(overlapCircle);
     }
 
-    OverlapCircle setLoopNoHelixCoords(Loop loop) {
+    void setLoopNoHelixCoords(Loop loop) {
         List<Integer> bases = loop.bases;
         int loopSize = bases.size();
         double xSum = 0.0;
@@ -1019,7 +1119,8 @@ public class SSLayout implements MultivariateFunction {
         double dX = coords[0][b] - xCenter;
         double dY = coords[1][b] - yCenter;
         double radius = Math.sqrt(dX * dX + dY * dY);
-        return new OverlapCircle(xCenter, yCenter, radius);
+        OverlapCircle overlapCircle = new OverlapCircle(xCenter, yCenter, radius);
+        loop.setOverlapCircle(overlapCircle);
     }
 
     int fillPrevious(int firstSet) {
@@ -1180,13 +1281,48 @@ public class SSLayout implements MultivariateFunction {
 
     private double calcOverlap() {
         double sum = 0.0;
-        for (int i = 0; i < overlapCircles.size(); i++) {
-            OverlapCircle overlapCircle1 = overlapCircles.get(i);
-            for (int j = i + 1; j < overlapCircles.size(); j++) {
-                OverlapCircle overlapCircle2 = overlapCircles.get(j);
-                sum += overlapCircle1.overlap(overlapCircle2);
+        for (int i = 0;i< helixBoundsList.size();i++) {
+            for (int j=i+1;j< helixBoundsList.size();j++) {
+                HelixBounds iHelix = helixBoundsList.get(i);
+                HelixBounds jHelix = helixBoundsList.get(j);
+                if ((iHelix.startLoop != jHelix.endLoop) && (jHelix.startLoop != iHelix.endLoop)) {
+                    for (OverlapCircle overlapCircle : iHelix.overlapCircles) {
+                        for (OverlapCircle overlapCircle1 : jHelix.overlapCircles) {
+                            sum += overlapCircle.overlap(overlapCircle1);
+                        }
+                    }
+                }
             }
         }
+        for (int i = 0; i < loopList.size(); i++) {
+            for (int j = i + 1; j < loopList.size(); j++) {
+                Loop iLoop = loopList.get(i);
+                Loop jLoop = loopList.get(j);
+                OverlapCircle overlapCircle = iLoop.overlapCircle;
+                OverlapCircle overlapCircle1 = jLoop.overlapCircle;
+                sum += overlapCircle.overlap(overlapCircle1);
+            }
+        }
+        for (int i = 0; i < helixBoundsList.size(); i++) {
+            for (int j = 0; j < loopList.size(); j++) {
+                HelixBounds iHelix = helixBoundsList.get(i);
+                Loop jLoop = loopList.get(j);
+                if ((iHelix.startLoop != jLoop) && (iHelix.endLoop != jLoop)) {
+                    for (OverlapCircle overlapCircle : iHelix.overlapCircles) {
+                        OverlapCircle overlapCircle1 = jLoop.overlapCircle;
+                        sum += overlapCircle.overlap(overlapCircle1);
+                    }
+                }
+            }
+        }
+
+//        for (int i = 0; i < overlapCircles.size(); i++) {
+//            OverlapCircle overlapCircle1 = overlapCircles.get(i);
+//            for (int j = i + 1; j < overlapCircles.size(); j++) {
+//                OverlapCircle overlapCircle2 = overlapCircles.get(j);
+//                sum += overlapCircle1.overlap(overlapCircle2);
+//            }
+//        }
         return sum;
     }
 
@@ -1219,9 +1355,10 @@ public class SSLayout implements MultivariateFunction {
         double rG = calcRG();
         double sumPars = 0.0;
         for (double p : pars) {
-            sumPars += Math.abs(p);
+            sumPars += p * p;
         }
-        double value = overlapWeight * overlap + rgWeight * rG + linearWeight * sumPars;
+        double rmsPars = Math.sqrt(sumPars);
+        double value = overlapWeight * overlap + rgWeight * rG + linearWeight * rmsPars;
         return value;
     }
 
