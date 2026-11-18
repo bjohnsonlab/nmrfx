@@ -157,6 +157,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssViewer.linear();
     }
 
+    public void resetHinges(ActionEvent event) {
+        ssViewer.resetHInges();
+    }
+
 
     enum SSOrigin {
         PRED,

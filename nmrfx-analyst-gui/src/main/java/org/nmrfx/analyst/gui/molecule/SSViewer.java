@@ -1651,6 +1651,12 @@ public class SSViewer extends Pane {
         loadCoordinates(ssLayout);
         drawSS();
     }
+    public void resetHInges() {
+        ssLayout.clearHingeAngles();
+        ssLayout.fillPairsNew();
+        loadCoordinates(ssLayout);
+        drawSS();
+    }
 
     public void setInitAngle() {
         ssLayout.setInitAngle(initAngleProp.get());

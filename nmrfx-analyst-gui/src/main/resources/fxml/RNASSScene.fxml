@@ -63,6 +63,7 @@
                     <CheckBox fx:id="adjustersCheckBox" text="Adjusters"/>
                     <MenuButton text="Arrange">
                         <items>
+                            <MenuItem text="Reset" onAction="#resetHinges"/>
                             <MenuItem text="Compact" onAction="#compact"/>
                             <MenuItem text="Linear" onAction="#linear"/>
                             <MenuItem text="Extended" onAction="#expand"/>

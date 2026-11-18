@@ -685,6 +685,12 @@ public class SSLayout implements MultivariateFunction {
         loopFractions.clear();
     }
 
+    public void clearHingeAngles() {
+        for (var entry : hingeAngles.entrySet()) {
+            hingeAngles.put(entry.getKey(), 0.0);
+        }
+    }
+
     public Double getHingeAngle(int i) {
         return hingeAngles.get(i);
     }
@@ -1416,12 +1422,24 @@ public class SSLayout implements MultivariateFunction {
         double[] lSigma = new double[nFree];
         hingeList = new int[nFree];
         int i = 0;
-        double maxAngle = 20.0;
+        boolean preset = false;
         for (var entry : hingeAngles.entrySet()) {
-            start[i] = 0.0;
-            lower[i] = -maxAngle;
-            upper[i] = maxAngle;
-            lSigma[i] = 10.0;
+            if (Math.abs(entry.getValue()) > 1.0e-3) {
+                preset = true;
+            }
+        }
+        double maxAngle = preset ? 5.0 : 20.0;
+
+        for (var entry : hingeAngles.entrySet()) {
+            start[i] = entry.getValue();
+            if (preset) {
+                lower[i] = start[i] - maxAngle;
+                upper[i] = start[i] + maxAngle;
+            } else {
+                lower[i] = -maxAngle;
+                upper[i] = maxAngle;
+            }
+            lSigma[i] = maxAngle / 2.0;
             hingeList[i] = entry.getKey();
             i++;
         }
@@ -1435,7 +1453,7 @@ public class SSLayout implements MultivariateFunction {
             //suggested default value for population size represented by variable 'lambda'
             int lambda = (int) (lambdaMul * Math.round(4 + 3 * Math.log(start.length)));
 
-            CMAESOptimizer optimizer = new CMAESOptimizer(nSteps, -100.0, true, diagOnly, 0,
+            CMAESOptimizer optimizer = new CMAESOptimizer(nSteps, -100.0, true, diagOnly, 5,
                     DEFAULT_RANDOMGENERATOR, true,
                     new SimpleValueChecker(100 * Precision.EPSILON, 100 * Precision.SAFE_MIN));
 
