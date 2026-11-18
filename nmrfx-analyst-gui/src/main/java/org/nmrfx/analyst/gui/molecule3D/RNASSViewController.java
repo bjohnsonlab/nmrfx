@@ -318,17 +318,22 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ToggleButton colorByBaseButton = new ToggleButton("Base");
         colorByBaseButton.setUserData(SSViewer.ColorMode.BASE);
         colorByBaseButton.getStyleClass().add(Styles.LEFT_PILL);
+
         ToggleButton colorByValueButton = new ToggleButton("Value");
         colorByValueButton.setUserData(SSViewer.ColorMode.VALUE);
-
         colorByValueButton.getStyleClass().add(Styles.CENTER_PILL);
+
+        ToggleButton colorBySSType = new ToggleButton("SSType");
+        colorBySSType.setUserData(SSViewer.ColorMode.SSTYPE);
+        colorBySSType.getStyleClass().add(Styles.CENTER_PILL);
+
         ToggleButton colorByResidueButton = new ToggleButton("Residue");
         colorByResidueButton.setUserData(SSViewer.ColorMode.RESIDUE);
         colorByResidueButton.getStyleClass().add(Styles.RIGHT_PILL);
         colorGroup.selectedToggleProperty().addListener(e -> ssViewer.drawSS());
 
-        colorGroup.getToggles().addAll(colorByBaseButton, colorByValueButton, colorByResidueButton);
-        colorBar.getItems().addAll(new Label("Mode:"), colorByBaseButton, colorByValueButton, colorByResidueButton);
+        colorGroup.getToggles().addAll(colorByBaseButton, colorBySSType, colorByValueButton, colorByResidueButton);
+        colorBar.getItems().addAll(new Label("Mode:"), colorByBaseButton, colorBySSType, colorByValueButton, colorByResidueButton);
         colorGroup.selectToggle(colorByBaseButton);
         Button loadValueButton = new Button("Load Values");
         loadValueButton.setOnAction(_ -> loadColorValues(false));

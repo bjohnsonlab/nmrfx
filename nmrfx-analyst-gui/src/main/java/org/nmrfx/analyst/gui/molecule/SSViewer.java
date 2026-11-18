@@ -40,6 +40,7 @@ import org.nmrfx.graphicsio.SVGGraphicsContext;
 import org.nmrfx.structure.chemistry.predict.RNAAttributes;
 import org.nmrfx.structure.chemistry.predict.RNAStats;
 import org.nmrfx.structure.rna.BasePairProbability;
+import org.nmrfx.structure.rna.SSGen;
 import org.nmrfx.structure.rna.SSLayout;
 import org.nmrfx.structure.rna.SSPredictor;
 import org.nmrfx.structure.rna.thermo.RnaPartition;
@@ -131,7 +132,8 @@ public class SSViewer extends Pane {
         BASE,
         VALUE,
         PROBABILITY,
-        RESIDUE
+        RESIDUE,
+        SSTYPE
     }
 
     ColorMode colorMode = ColorMode.VALUE;
@@ -616,6 +618,18 @@ public class SSViewer extends Pane {
         }
     }
 
+    Color getSSTypeColor(SSGen.SSTypes iType) {
+        return switch(iType) {
+            case SSGen.SSTypes.HELIX -> Color.GREEN;
+            case SSGen.SSTypes.JUNCTION -> Color.YELLOW;
+            case SSGen.SSTypes.BULGE -> Color.ORANGE;
+            case SSGen.SSTypes.INTERNALLOOP -> Color.ORANGERED;
+            case SSGen.SSTypes.LOOP -> Color.RED;
+            case SSGen.SSTypes.NONLOOP -> Color.GRAY;
+            case null -> Color.DARKGRAY;
+        };
+    }
+
     void showHinges() {
         for (var entry : nodeRecordHashMap.entrySet()) {
             NodeRecord nodeRecord = entry.getValue();
@@ -626,6 +640,7 @@ public class SSViewer extends Pane {
                 case OFF -> Color.LIGHTGRAY;
                 case HINGE -> Color.GREEN;
                 case BASE_LENGTH -> Color.MAGENTA;
+                case LOOP_FRACTION -> Color.YELLOW;
                 case BULGE_ANGLE -> Color.ORANGE;
                 case NONPAIR_ANGLE -> Color.BLUE;
             };
@@ -659,6 +674,8 @@ public class SSViewer extends Pane {
             } else {
                 color = colorMap.get("Off");
             }
+        } else if (colorMode == ColorMode.SSTYPE) {
+            color =  getSSTypeColor(ssLayout.getSSType(iRes));
         } else if (colorMode == ColorMode.RESIDUE) {
             Residue residue = residues.get(iRes);
             Object colorObject = residue.getPropertyObject("color");
@@ -747,6 +764,11 @@ public class SSViewer extends Pane {
                     pointB1 = isPaired(mouseStartRes - 1) ? toXY(points.get(mouseStartRes - 1)) : toXY(points.get(mouseStartRes + 1));
                     break;
                 }
+                case LOOP_FRACTION: {
+                    hingeStart = ssLayout.getLoopFraction(mouseStartRes);
+                    pointB1 = toXY(points.get(mouseStartRes - 1));
+                    break;
+                }
                 case NONPAIR_ANGLE: {
                     hingeStart = ssLayout.getNonPairAngle(mouseStartRes);
                     int iDelta;
@@ -817,6 +839,14 @@ public class SSViewer extends Pane {
                     double newLength = Math.clamp(hingeStart - delta / 2.0, 0.5, 3.0);
                     System.out.println(delta + " " + newLength);
                     ssLayout.setBaseLength(mouseStartRes, newLength);
+                    break;
+                }
+                case SSLayout.NodeAdjusterType.LOOP_FRACTION: {
+                    Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
+                    double delta = distanceToProjectionFromB(pointA, pointB, pointC) / 50.0;
+                    double newLength = Math.clamp(hingeStart - delta / 2.0, 0.0, 1.0);
+                    System.out.println(delta + " " + newLength);
+                    ssLayout.setLoopFraction(mouseStartRes, newLength);
                     break;
                 }
                 case SSLayout.NodeAdjusterType.NONPAIR_ANGLE: {
@@ -1058,7 +1088,7 @@ public class SSViewer extends Pane {
 
         int firstSet = 0;
         for (int i = 0; i < nRes - 1; i++) {
-            if (ssLayout.ssClass[i] == 1) {
+            if (ssLayout.ssClass[i] == SSGen.SSTypes.HELIX) {
                 firstSet = i;
                 break;
             }
@@ -1070,7 +1100,7 @@ public class SSViewer extends Pane {
         int nRes = points.size();
         int lastSet = nRes - 1;
         for (int i = nRes - 1; i > 0; i--) {
-            if (ssLayout.ssClass[i] == 1) {
+            if (ssLayout.ssClass[i] == SSGen.SSTypes.HELIX) {
                 lastSet = i;
                 break;
             }

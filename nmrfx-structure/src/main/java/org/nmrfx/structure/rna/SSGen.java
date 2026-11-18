@@ -30,7 +30,7 @@ import java.util.List;
  * @author bajlabuser
  */
 public class SSGen {
-    enum SSTypes {
+    public enum SSTypes {
         JUNCTION,
         NONLOOP,
         BULGE,

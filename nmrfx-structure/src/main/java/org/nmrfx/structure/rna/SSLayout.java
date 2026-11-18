@@ -26,7 +26,7 @@ public class SSLayout implements MultivariateFunction {
     private final BasePairRecord[] basePairRecords;
     private final double[] baseBondLength;
     StructureType[] structureTypes;
-    public int[] ssClass;
+    public SSGen.SSTypes[] ssClass;
     private final double[] values;
     private final double[][] coords;
     private final boolean[] coordsSet;
@@ -55,13 +55,15 @@ public class SSLayout implements MultivariateFunction {
         HINGE,
         BASE_LENGTH,
         NONPAIR_ANGLE,
-        BULGE_ANGLE;
+        BULGE_ANGLE,
+        LOOP_FRACTION;
     }
 
     private Map<Integer, Double> hingeAngles = new HashMap<>();
     private Map<Integer, Double> baseLengths = new HashMap<>();
     private Map<Integer, Double> bulgeAngles = new HashMap<>();
     private Map<Integer, Double> nonPairedAngles = new HashMap<>();
+    private Map<Integer, Double> loopFractions = new HashMap<>();
     List<OverlapCircle> overlapCircles = new ArrayList<>();
 
     record OverlapCircle(double x, double y, double r) {
@@ -113,7 +115,7 @@ public class SSLayout implements MultivariateFunction {
         coordsSet = new boolean[nNuc];
         structureTypes = new StructureType[nNuc];
 
-        ssClass = new int[nNuc];
+        ssClass = new SSGen.SSTypes[nNuc];
 
         for (int i = 0; i < n; i++) {
             basePairRecords[i] = new BasePairRecord(i, -1, 0);
@@ -341,14 +343,14 @@ public class SSLayout implements MultivariateFunction {
         if (nBP == 0) {
             Arrays.fill(coordsSet, false);
             Arrays.fill(structureTypes, null);
-            Arrays.fill(ssClass, 0);
+            Arrays.fill(ssClass, SSGen.SSTypes.NONLOOP);
             doNoBasePairs();
             return;
         }
         nSet = 0;
         Arrays.fill(coordsSet, false);
         Arrays.fill(structureTypes, null);
-        Arrays.fill(ssClass, 0);
+        Arrays.fill(ssClass, SSGen.SSTypes.NONLOOP);
         overlapCircles.clear();
         helixBoundsList.clear();
         loopList.clear();
@@ -362,7 +364,7 @@ public class SSLayout implements MultivariateFunction {
                 Double hingeAngle = hingeAngles.get(hStart.get().startI + 1);
                 double angle = initAngle;
                 if (hingeAngle != null) {
-                    angle -= hingeAngle;
+                    //angle -= hingeAngle;
                 }
                 double angleR = Math.toRadians(angle);
                 double x1 = dX1 * Math.cos(angleR) - dY1 * Math.sin(angleR);
@@ -423,8 +425,8 @@ public class SSLayout implements MultivariateFunction {
         private final int id;
         private Loop startLoop = null;
         private Loop endLoop = null;
-        private  int endI;
-        private  int endJ;
+        private int endI;
+        private int endJ;
         private final List<OverlapCircle> overlapCircles = new ArrayList<>();
 
         HelixBounds(int startI, int startJ) {
@@ -453,8 +455,8 @@ public class SSLayout implements MultivariateFunction {
 
 
         int size() {
-                return Math.abs(startJ - startI);
-            }
+            return Math.abs(startJ - startI);
+        }
 
         public int startI() {
             return startI;
@@ -555,8 +557,8 @@ public class SSLayout implements MultivariateFunction {
         List<HelixBounds> helixStarts = new ArrayList<>();
         helixStarts.add(helixBounds);
 
-        ssClass[helixBounds.startI] = 1;
-        ssClass[helixBounds.startJ] = 1;
+        ssClass[helixBounds.startI] = SSGen.SSTypes.HELIX;
+        ssClass[helixBounds.startJ] = SSGen.SSTypes.HELIX;
 
         Loop startLoop = null;
         while (!helixStarts.isEmpty()) {
@@ -595,12 +597,13 @@ public class SSLayout implements MultivariateFunction {
                 break;
             }
             if ((basePairRecords[i + 1].isPaired()) && (basePairRecords[j - 1].isPaired()) && (basePairRecords[i + 1].end == (j - 1))) {
-                helixBounds.end(i +1, j - 1);
+                helixBounds.end(i + 1, j - 1);
                 if (coordsSet[i + 1]) {
                     break;
                 }
 
-                setHelixCoords(i + 1, j - 1, (i != 0) && (i == startI), !basePairRecords[i + 2].isPaired() || !basePairRecords[j - 2].isPaired(), deltaAngle);
+                double useAngle = i == startI ? 0.0 : deltaAngle;
+                setHelixCoords(i + 1, j - 1, (i != 0) && (i == startI), !basePairRecords[i + 2].isPaired() || !basePairRecords[j - 2].isPaired(), useAngle);
                 if ((nPos % 2) == 0) {
                     double x1 = coords[0][i + 1];
                     double y1 = coords[1][i + 1];
@@ -621,11 +624,11 @@ public class SSLayout implements MultivariateFunction {
                 loop.startHelix(helixBounds);
                 helixBounds.endLoop(loop);
                 if (loop.isBulge3()) {
-                     setBulgeCoords(loop, false);
+                    setBulgeCoords(loop, false);
                 } else if (loop.isBulge5()) {
                     setBulgeCoords(loop, true);
                 } else {
-                     setLoopCoords(loop);
+                    setLoopCoords(loop);
                 }
                 break;
             }
@@ -663,6 +666,8 @@ public class SSLayout implements MultivariateFunction {
             return NodeAdjusterType.HINGE;
         } else if (getBaseLength(i) != null) {
             return NodeAdjusterType.BASE_LENGTH;
+        } else if (getLoopFraction(i) != null) {
+            return NodeAdjusterType.LOOP_FRACTION;
         } else if (getBulgeAngle(i) != null) {
             return NodeAdjusterType.BULGE_ANGLE;
         } else if (getNonPairAngle(i) != null) {
@@ -677,6 +682,7 @@ public class SSLayout implements MultivariateFunction {
         baseLengths.clear();
         bulgeAngles.clear();
         nonPairedAngles.clear();
+        loopFractions.clear();
     }
 
     public Double getHingeAngle(int i) {
@@ -719,6 +725,16 @@ public class SSLayout implements MultivariateFunction {
         }
     }
 
+    public Double getLoopFraction(int i) {
+        return loopFractions.get(i);
+    }
+
+    public void setLoopFraction(int i, double newValue) {
+        if (loopFractions.containsKey(i)) {
+            loopFractions.put(i, newValue);
+        }
+    }
+
 
     void setHelixCoords(int i, int j, boolean first, boolean last, double deltaAngle) {
         double ix1 = coords[0][i - 1];
@@ -750,7 +766,7 @@ public class SSLayout implements MultivariateFunction {
         deltaY2 = dX * Math.sin(angle2) + dY * Math.cos(angle2);
 
         if (!coordsSet[i]) {
-            ssClass[i] = 1;
+            ssClass[i] = SSGen.SSTypes.HELIX;
             if (deltaAngle > 0.0) {
                 setXY(i, ix1 + deltaX1, iy1 + deltaY1);
             } else {
@@ -758,7 +774,7 @@ public class SSLayout implements MultivariateFunction {
             }
         }
         if (!coordsSet[j]) {
-            ssClass[j] = 1;
+            ssClass[j] = SSGen.SSTypes.HELIX;
             if (deltaAngle > 0.0) {
                 setXY(j, ix1 + deltaX1 - deltaX2, iy1 + deltaY1 - deltaY2);
             } else {
@@ -767,6 +783,9 @@ public class SSLayout implements MultivariateFunction {
         }
     }
 
+    public SSGen.SSTypes getSSType(int i) {
+        return ssClass[i];
+    }
 
     public static double[][] arcPoints(double x1, double y1, double x2, double y2,
                                        int numPoints, double multiplier) {
@@ -881,8 +900,8 @@ public class SSLayout implements MultivariateFunction {
         deltaX2 = dX * Math.cos(angle2) - dY * Math.sin(angle2);
         deltaY2 = dX * Math.sin(angle2) + dY * Math.cos(angle2);
 
+        ssClass[i2] = SSGen.SSTypes.BULGE;
         if (!coordsSet[i2]) {
-            ssClass[i2] = 1;
             if (deltaAngle > 0.0) {
                 setXY(i2, ix1 + deltaX1 * scale, iy1 + deltaY1 * scale);
             } else {
@@ -890,8 +909,8 @@ public class SSLayout implements MultivariateFunction {
             }
         }
 
+        ssClass[i3] = SSGen.SSTypes.BULGE;
         if (!coordsSet[i3]) {
-            ssClass[i3] = 1;
             if (deltaAngle > 0.0) {
                 setXY(i3, ix1 + deltaX1 * scale - deltaX2, iy1 + deltaY1 * scale - deltaY2);
             } else {
@@ -908,6 +927,7 @@ public class SSLayout implements MultivariateFunction {
             double[][] xy = arcPoints(x4, y4, x3, y3, nLeft, arcScale);
             for (int k = 0; k < nLeft; k++) {
                 int i = loop.bases.get(k + 1);
+                ssClass[i] = SSGen.SSTypes.BULGE;
                 if (!coordsSet[i]) {
                     setXY(i, xy[k][0], xy[k][1]);
                 }
@@ -916,22 +936,26 @@ public class SSLayout implements MultivariateFunction {
             double[][] xy = arcPoints(x3, y3, x4, y4, nLeft, arcScale);
             for (int k = 0; k < nLeft; k++) {
                 int i = loop.bases.get(k + 3);
+                ssClass[i] = SSGen.SSTypes.BULGE;
                 if (!coordsSet[i]) {
                     setXY(i, xy[k][0], xy[k][1]);
                 }
             }
 
         }
-        OverlapCircle overlapCircle =  new OverlapCircle(ix1, iy1, 2.0);
+        for (int i : loop.bases) {
+            ssClass[i] = SSGen.SSTypes.BULGE;
+        }
+        OverlapCircle overlapCircle = new OverlapCircle(ix1, iy1, 2.0);
         loop.setOverlapCircle(overlapCircle);
     }
 
     void setLoopCoords(Loop loop) {
         int helixMaxPos = loop.getMaxHelix();
         if (helixMaxPos >= 0) {
-             setLoopWithHelixCoords(loop);
+            setLoopWithHelixCoords(loop);
         } else {
-             setLoopNoHelixCoords(loop);
+            setLoopNoHelixCoords(loop);
         }
     }
 
@@ -1026,15 +1050,22 @@ public class SSLayout implements MultivariateFunction {
 
     void setLoopWithHelixCoords(Loop loop) {
         List<Integer> bases = loop.bases;
-        int loopSize = bases.size();
         int[] nSideHelices = loop.getNSideHelices();
         int[] nSideSegments = loop.getNSideSegments();
         int nLeftSeg = nSideSegments[0] - nSideHelices[0];
         int nRightSeg = nSideSegments[1] - nSideHelices[1];
+        double segmentSize = loop.getNHelices() < 6 ? 1.0 : 0.75;
 
-        double segmentSize = 0.75;
         double nLeft = (nSideSegments[0] - nSideHelices[0]) * segmentSize + nSideHelices[0];
         double nRight = (nSideSegments[1] - nSideHelices[1]) * segmentSize + nSideHelices[1];
+        int nHelices = loop.getNHelices();
+
+        SSGen.SSTypes ssType = switch(nHelices) {
+            case 0 -> SSGen.SSTypes.LOOP;
+            case 1 -> SSGen.SSTypes.INTERNALLOOP;
+            default -> SSGen.SSTypes.JUNCTION;
+        };
+
 
         double deltaLeft = 180.0 / nLeft;
         double deltaRight = 180.0 / nRight;
@@ -1043,8 +1074,8 @@ public class SSLayout implements MultivariateFunction {
 
         double radius = targetPairDistance / (2.0 * Math.sin(Math.toRadians(deltaMin) / 2.0));
 
-        int b0 = bases.get(loopSize - 1);
-        int b1 = bases.get(0);
+        int b0 = bases.getLast();
+        int b1 = bases.getFirst();
 
         double bx0 = coords[0][b0];
         double by0 = coords[1][b0];
@@ -1056,7 +1087,15 @@ public class SSLayout implements MultivariateFunction {
         double aAngLeft = getClockwiseAngleToOppositeB(center[0], center[1], bx1, by1, bx0, by0);
         double centralAngle = getCentralAngleDegrees(center[0], center[1], bx1, by1, bx0, by0);
         double leftRange = (aAngLeft - nSideHelices[0] * centralAngle) / nLeftSeg;
-        double rightRange = (aAngLeft - nSideHelices[1] * centralAngle) / nRightSeg;
+        double bothRange = (2.0 * aAngLeft - nSideHelices[0] * centralAngle - nSideHelices[1] * centralAngle) / (nLeftSeg + nRightSeg);
+
+        double f = loopFractions.computeIfAbsent(b1 + 1, k -> new Double(0.0));
+
+        leftRange = leftRange * (1.0 - f) + bothRange * f;
+        double angleLeft = leftRange * nLeftSeg + nSideHelices[0] * centralAngle;
+        double angleRight = 360.0 - 2.0 * centralAngle - angleLeft;
+        double rightRange = (angleRight - nSideHelices[1] * centralAngle) / nRightSeg;
+
         double angle = 0.0;
         for (int i = 0, iL = bases.size() - 1; i < iL; i++) {
             double deltaDegrees = i < nSideSegments[0] ? leftRange : rightRange;
@@ -1069,11 +1108,14 @@ public class SSLayout implements MultivariateFunction {
             double[] xy = rotatePointClockwise(center[0], center[1], bx1, by1, angle);
             if (!coordsSet[b2]) {
                 setXY(b2, xy[0], xy[1]);
-                ssClass[b2] = 2;
             }
         }
-        OverlapCircle overlapCircle =  new OverlapCircle(center[0], center[1], radius);
+        OverlapCircle overlapCircle = new OverlapCircle(center[0], center[1], radius);
         loop.setOverlapCircle(overlapCircle);
+        for (int i : loop.bases) {
+            ssClass[i] = ssType;
+        }
+
     }
 
     void setLoopNoHelixCoords(Loop loop) {
@@ -1107,7 +1149,7 @@ public class SSLayout implements MultivariateFunction {
 
             if (!coordsSet[b2]) {
                 setXY(b2, bx1 + dX, by1 + dY);
-                ssClass[b2] = 2;
+                ssClass[b2] = SSGen.SSTypes.LOOP;
             }
             xSum += coords[0][b2];
             ySum += coords[1][b2];
@@ -1121,6 +1163,10 @@ public class SSLayout implements MultivariateFunction {
         double radius = Math.sqrt(dX * dX + dY * dY);
         OverlapCircle overlapCircle = new OverlapCircle(xCenter, yCenter, radius);
         loop.setOverlapCircle(overlapCircle);
+        for (int i : loop.bases) {
+            ssClass[i] = SSGen.SSTypes.LOOP;
+        }
+
     }
 
     int fillPrevious(int firstSet) {
@@ -1281,8 +1327,8 @@ public class SSLayout implements MultivariateFunction {
 
     private double calcOverlap() {
         double sum = 0.0;
-        for (int i = 0;i< helixBoundsList.size();i++) {
-            for (int j=i+1;j< helixBoundsList.size();j++) {
+        for (int i = 0; i < helixBoundsList.size(); i++) {
+            for (int j = i + 1; j < helixBoundsList.size(); j++) {
                 HelixBounds iHelix = helixBoundsList.get(i);
                 HelixBounds jHelix = helixBoundsList.get(j);
                 if ((iHelix.startLoop != jHelix.endLoop) && (jHelix.startLoop != iHelix.endLoop)) {
