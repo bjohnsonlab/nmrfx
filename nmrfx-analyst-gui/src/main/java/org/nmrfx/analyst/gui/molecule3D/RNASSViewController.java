@@ -688,7 +688,6 @@ public class RNASSViewController implements Initializable, StageBasedController,
                     nLeft++;
                 }
             }
-            System.out.println(dotBracket.length() + " " + nChars + " " + nLeft + " " + nRight);
             ok = (dotBracket.length() == nChars) && (nLeft == nRight);
             if ((dotBracket.length() == nChars) && (nLeft == nRight)) {
                 dotBracketPane.setBackground(defaultBackground);

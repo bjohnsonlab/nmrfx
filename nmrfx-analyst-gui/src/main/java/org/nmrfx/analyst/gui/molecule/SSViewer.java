@@ -820,7 +820,6 @@ public class SSViewer extends Pane {
 
 
     void dragHinge(MouseEvent mouseEvent) {
-        System.out.println(drawHingesProp.get() + " " + drawBaseLengthProp.get() + " " + mouseStartRes + " " + hingeStart);
         if (drawHingesProp.get() && (mouseStartRes >= 0) && (hingeStart != null)) {
             SSLayout.NodeAdjusterType type = ssLayout.getNodeAdjusterType(mouseStartRes);
             switch (type) {
@@ -837,7 +836,6 @@ public class SSViewer extends Pane {
                     Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
                     double delta = distanceToProjectionFromB(pointA, pointB, pointC) / 50.0;
                     double newLength = Math.clamp(hingeStart - delta / 2.0, 0.5, 3.0);
-                    System.out.println(delta + " " + newLength);
                     ssLayout.setBaseLength(mouseStartRes, newLength);
                     break;
                 }
@@ -845,7 +843,6 @@ public class SSViewer extends Pane {
                     Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
                     double delta = distanceToProjectionFromB(pointA, pointB, pointC) / 50.0;
                     double newLength = Math.clamp(hingeStart - delta / 2.0, 0.0, 1.0);
-                    System.out.println(delta + " " + newLength);
                     ssLayout.setLoopFraction(mouseStartRes, newLength);
                     break;
                 }
@@ -866,7 +863,6 @@ public class SSViewer extends Pane {
                         angle = (angle + 180.0);
                     }
                     double newLength = Math.clamp(hingeStart + angle, -20.0, 20.0);
-                    System.out.println(angle + " " + newLength);
                     ssLayout.setNonPairedAngle(mouseStartRes, newLength);
                     break;
                 }
@@ -874,7 +870,6 @@ public class SSViewer extends Pane {
                     Point2D pointC = new Point2D(mouseEvent.getSceneX(), mouseEvent.getSceneY());
                     double delta = distanceToProjectionFromB(pointA, pointB, pointC) / 15.0;
                     double newBulgeAngle = Math.clamp(hingeStart - delta / 2.0, 0.0, 1.0);
-                    System.out.println(delta + " " + newBulgeAngle);
                     ssLayout.setBulgeAngle(mouseStartRes, newBulgeAngle);
                     break;
                 }
