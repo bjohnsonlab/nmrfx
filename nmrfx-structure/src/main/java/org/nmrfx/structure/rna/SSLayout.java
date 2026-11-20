@@ -908,7 +908,6 @@ public class SSLayout implements MultivariateFunction {
         deltaX2 = dX * Math.cos(angle2) - dY * Math.sin(angle2);
         deltaY2 = dX * Math.sin(angle2) + dY * Math.cos(angle2);
 
-        ssClass[i2] = SSGen.SSTypes.BULGE;
         if (!coordsSet[i2]) {
             if (deltaAngle > 0.0) {
                 setXY(i2, ix1 + deltaX1 * scale, iy1 + deltaY1 * scale);
@@ -917,7 +916,6 @@ public class SSLayout implements MultivariateFunction {
             }
         }
 
-        ssClass[i3] = SSGen.SSTypes.BULGE;
         if (!coordsSet[i3]) {
             if (deltaAngle > 0.0) {
                 setXY(i3, ix1 + deltaX1 * scale - deltaX2, iy1 + deltaY1 * scale - deltaY2);
@@ -935,7 +933,6 @@ public class SSLayout implements MultivariateFunction {
             double[][] xy = arcPoints(x4, y4, x3, y3, nLeft, arcScale);
             for (int k = 0; k < nLeft; k++) {
                 int i = loop.bases.get(k + 1);
-                ssClass[i] = SSGen.SSTypes.BULGE;
                 if (!coordsSet[i]) {
                     setXY(i, xy[k][0], xy[k][1]);
                 }
@@ -944,7 +941,6 @@ public class SSLayout implements MultivariateFunction {
             double[][] xy = arcPoints(x3, y3, x4, y4, nLeft, arcScale);
             for (int k = 0; k < nLeft; k++) {
                 int i = loop.bases.get(k + 3);
-                ssClass[i] = SSGen.SSTypes.BULGE;
                 if (!coordsSet[i]) {
                     setXY(i, xy[k][0], xy[k][1]);
                 }
@@ -952,7 +948,11 @@ public class SSLayout implements MultivariateFunction {
 
         }
         for (int i : loop.bases) {
-            ssClass[i] = SSGen.SSTypes.BULGE;
+            if (!basePairRecords[i].isPaired()) {
+                ssClass[i] = SSGen.SSTypes.BULGE;
+            } else {
+                ssClass[i] = SSGen.SSTypes.HELIX;
+            }
         }
         OverlapCircle overlapCircle = new OverlapCircle(ix1, iy1, 2.0);
         loop.setOverlapCircle(overlapCircle);
@@ -1121,7 +1121,11 @@ public class SSLayout implements MultivariateFunction {
         OverlapCircle overlapCircle = new OverlapCircle(center[0], center[1], radius);
         loop.setOverlapCircle(overlapCircle);
         for (int i : loop.bases) {
-            ssClass[i] = ssType;
+            if (!basePairRecords[i].isPaired()) {
+                ssClass[i] = ssType;
+            } else {
+                ssClass[i] = SSGen.SSTypes.HELIX;
+            }
         }
 
     }
@@ -1157,7 +1161,6 @@ public class SSLayout implements MultivariateFunction {
 
             if (!coordsSet[b2]) {
                 setXY(b2, bx1 + dX, by1 + dY);
-                ssClass[b2] = SSGen.SSTypes.LOOP;
             }
             xSum += coords[0][b2];
             ySum += coords[1][b2];
@@ -1172,7 +1175,12 @@ public class SSLayout implements MultivariateFunction {
         OverlapCircle overlapCircle = new OverlapCircle(xCenter, yCenter, radius);
         loop.setOverlapCircle(overlapCircle);
         for (int i : loop.bases) {
-            ssClass[i] = SSGen.SSTypes.LOOP;
+            if (!basePairRecords[i].isPaired()) {
+                ssClass[i] = SSGen.SSTypes.LOOP;
+            } else {
+                ssClass[i] = SSGen.SSTypes.HELIX;
+            }
+
         }
 
     }
@@ -1616,7 +1624,7 @@ public class SSLayout implements MultivariateFunction {
             i++;
         }
 
-        double value = value(start, true);
+        double value = value(start, false);
         PointValuePair result = null;
         if (nFree > 0) {
             DEFAULT_RANDOMGENERATOR.setSeed(1);
@@ -1638,7 +1646,7 @@ public class SSLayout implements MultivariateFunction {
             System.arraycopy(result.getPoint(), 0, start, 0, result.getPoint().length);
 
             value = result.getValue();
-            value(result.getPoint(), true);
+            value(result.getPoint(), false);
         }
 
 
