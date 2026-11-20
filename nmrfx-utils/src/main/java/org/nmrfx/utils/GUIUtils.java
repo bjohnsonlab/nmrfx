@@ -18,6 +18,8 @@ import javafx.scene.control.*;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.DataFormat;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.HBox;
@@ -502,6 +504,9 @@ public class GUIUtils {
         return dialog.showAndWait();
     }
 
+    public static Button pasteItemButton() {
+        return GUIUtils.iconButton(CONTENT_PASTE, "Paste");
+    }
     public static Button addItemButton() {
         return GUIUtils.iconButton(ADD, null);
     }
@@ -717,4 +722,14 @@ public class GUIUtils {
         b[off + 2] = (byte) (val >> 8);
         b[off + 3] = (byte) val;
     }
+
+    public static Optional<String> getClipBoardText() {
+        final Clipboard clipboard = Clipboard.getSystemClipboard();
+        String content = null;
+        if (clipboard.getContentTypes().contains(DataFormat.PLAIN_TEXT)) {
+            content = clipboard.getContent(DataFormat.PLAIN_TEXT).toString();
+        }
+        return Optional.ofNullable(content);
+    }
+
 }

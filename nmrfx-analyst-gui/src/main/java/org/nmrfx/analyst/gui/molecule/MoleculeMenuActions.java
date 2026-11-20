@@ -549,4 +549,43 @@ public class MoleculeMenuActions extends MenuActions {
 
         return dialog.showAndWait();
     }
+
+    public static void addEntity(String type, String singleChars, String molName, String polymerName) {
+        if (!MoleculeMenuActions.checkForExisting()) {
+            return;
+        }
+        if ((type == null) || (type.equals(""))) {
+            GUIUtils.warn("Polymer", "Please select a polymer type");
+            return;
+        }
+        if (molName.length() == 0) {
+            GUIUtils.warn("Molecule Name", "Please enter a molecule name");
+            return;
+        }
+        if (polymerName.length() == 0) {
+            GUIUtils.warn("Polymer Name", "Please enter a chain name");
+            return;
+        }
+        Sequence sequence = new Sequence();
+        List<String> seqList = new ArrayList<>();
+        for (char ch : singleChars.toCharArray()) {
+            if (Character.isLetter(ch)) {
+                String resName = String.valueOf(ch);
+                if (type.equals("Protein")) {
+                    resName = AtomParser.convert1To3(resName);
+                }
+                seqList.add(resName);
+
+            }
+        }
+        if (!seqList.isEmpty()) {
+            try {
+                Molecule mol = (Molecule) sequence.read(polymerName, seqList, "", molName);
+                mol.setActive();
+            } catch (MoleculeIOException ex) {
+                GUIUtils.warn("Sequence Error", ex.getMessage());
+            }
+        }
+    }
+
 }

@@ -1,0 +1,186 @@
+package org.nmrfx.structure.rna;
+
+import org.nmrfx.chemistry.io.MoleculeIOException;
+import org.nmrfx.chemistry.io.Sequence;
+import org.nmrfx.structure.chemistry.Molecule;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class RNAConnectionTable {
+
+    /**
+     * Regex breakdown:
+     * ^\s*(\d+)                                      -> Group 1: Required residue count
+     * (?:                                            -> Start optional non-capturing block
+     * \s+                                          -> Required whitespace separator
+     * (?:(?:ENERGY|dG)\s*=\s*([+-]?\d+(?:\.\d+)?))? -> Group 2: Optional energy value (supports ENERGY= or dG=)
+     * \s*                                          -> Optional whitespace before name
+     * (.*?)                                        -> Group 3: Optional sequence name/description
+     * )?\s*$                                         -> End optional block and trailing whitespace
+     */
+    private static final Pattern HEADER_PATTERN = Pattern.compile(
+            "^\\s*(\\d+)(?:\\s+(?:(?:ENERGY|dG)\\s*=\\s*([+-]?\\d+(?:\\.\\d+)?))?\\s*(.*?))?\\s*$",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern ROW_PATTERN = Pattern.compile(
+            "^\\s*(\\d+)\\s+([A-Za-z])\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s*$"
+    );
+
+    public record CtStructure(
+            CtHeader header,
+            List<CtRow> rows
+    ) {
+    }
+
+
+    public record CtHeader(
+            int residueCount,
+            OptionalDouble energy,
+            Optional<String> name
+    ) {
+    }
+
+    public record CtRow(
+            int index,
+            char base,
+            int prevIndex,
+            int nextIndex,
+            int pairIndex,
+            int historicalIndex
+    ) {
+        public boolean isPaired() {
+            return pairIndex > 0;
+        }
+    }
+
+    public static CtHeader parse(String headerLine) {
+        if (headerLine == null || headerLine.isBlank()) {
+            throw new IllegalArgumentException("Header line cannot be null or empty.");
+        }
+
+        Matcher matcher = HEADER_PATTERN.matcher(headerLine);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Invalid CT header format: " + headerLine);
+        }
+
+        int residueCount = Integer.parseInt(matcher.group(1));
+
+        String energyStr = matcher.group(2);
+        OptionalDouble energy = (energyStr != null && !energyStr.isEmpty())
+                ? OptionalDouble.of(Double.parseDouble(energyStr))
+                : OptionalDouble.empty();
+
+        String nameStr = matcher.group(3);
+        Optional<String> name = (nameStr != null && !nameStr.isBlank())
+                ? Optional.of(nameStr.trim())
+                : Optional.empty();
+
+        return new CtHeader(residueCount, energy, name);
+    }
+
+    public static CtRow parseRow(String rowLine, int maxResidues) {
+        if (rowLine == null || rowLine.isBlank()) {
+            throw new IllegalArgumentException("Row line cannot be null or empty.");
+        }
+
+        Matcher matcher = ROW_PATTERN.matcher(rowLine);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Invalid CT row format: " + rowLine);
+        }
+
+        int index = Integer.parseInt(matcher.group(1));
+        char base = Character.toUpperCase(matcher.group(2).charAt(0));
+        int prevIndex = Integer.parseInt(matcher.group(3));
+        int nextIndex = Integer.parseInt(matcher.group(4));
+        int pairIndex = Integer.parseInt(matcher.group(5));
+        int historicalIndex = Integer.parseInt(matcher.group(6));
+
+        if (index < 1 || index > maxResidues) {
+            throw new IllegalArgumentException(
+                    "Row index " + index + " out of bounds [1, " + maxResidues + "]: " + rowLine
+            );
+        }
+        if (pairIndex < 0 || pairIndex > maxResidues || pairIndex == index) {
+            throw new IllegalArgumentException(
+                    "Invalid pair index " + pairIndex + " at position " + index + ": " + rowLine
+            );
+        }
+
+        return new CtRow(index, base, prevIndex, nextIndex, pairIndex, historicalIndex);
+    }
+
+    public static Optional<CtStructure> getCtStructure(Path path) throws IOException, MoleculeIOException {
+        List<String> lines = Files.readAllLines(path);
+        CtStructure ctStructure = null;
+        if (lines.size() > 2) {
+            CtHeader header = parse(lines.getFirst());
+            int nResidues = header.residueCount;
+
+            List<CtRow> rows = new ArrayList<>(nResidues);
+            for (String line : lines.subList(1, lines.size())) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                CtRow row = parseRow(line, nResidues);
+                int expectedIndex = rows.size() + 1;
+                if (row.index() != expectedIndex) {
+                    throw new IllegalArgumentException(
+                            "Expected row index " + expectedIndex + " but found " + row.index()
+                    );
+                }
+                rows.add(row);
+            }
+            ctStructure = new CtStructure(header, Collections.unmodifiableList(rows));
+        }
+        return Optional.ofNullable(ctStructure);
+
+    }
+
+    public static Optional<Molecule> parseFile(Path path) throws IOException, MoleculeIOException {
+        Molecule molecule = null;
+        var ctOpt = getCtStructure(path);
+
+        if (ctOpt.isPresent()) {
+            CtStructure ctStructure = ctOpt.get();
+            StringBuilder stringBuilder = new StringBuilder();
+            for (CtRow ctRow : ctStructure.rows) {
+                stringBuilder.append(ctRow.base);
+            }
+            Sequence sequence = new Sequence();
+            List<String> seq = Sequence.getSequence(stringBuilder.toString());
+            String name = path.getFileName().toString();
+            int dot = name.indexOf(".");
+            if (dot != -1) {
+                name = name.substring(0, dot);
+            }
+            molecule = (Molecule) sequence.read(name, seq, path.getParent().toString());
+        }
+        return Optional.of(molecule);
+    }
+
+
+    public static boolean isValidCtFile(Path filePath) {
+        if (filePath == null || !Files.isRegularFile(filePath) || !Files.isReadable(filePath)) {
+            return false;
+        }
+
+        try {
+            Optional<CtStructure> ctOpt = getCtStructure(filePath);
+            if (ctOpt.isPresent()) {
+                return ctOpt.get().header.residueCount > 0;
+            } else {
+                return false;
+            }
+        } catch (IOException | IllegalArgumentException | MoleculeIOException e) {
+            return false;
+        }
+    }
+
+}

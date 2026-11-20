@@ -22,13 +22,11 @@ import javafx.scene.control.*;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import org.nmrfx.analyst.gui.AnalystApp;
-import org.nmrfx.chemistry.io.AtomParser;
 import org.nmrfx.chemistry.io.MoleculeIOException;
 import org.nmrfx.chemistry.io.Sequence;
 import org.nmrfx.structure.chemistry.Molecule;
 import org.nmrfx.utils.GUIUtils;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -69,7 +67,7 @@ public class SequenceGUI {
         polymerType = new ChoiceBox<>();
         polymerType.getItems().addAll("Protein", "RNA", "DNA");
         Button openButton = new Button("Add Entity");
-        openButton.setOnAction(e -> addEntity());
+        openButton.setOnAction(e -> addEntity(textArea.getText().trim()));
         Label typeLabel = new Label("Type: ");
         Label molNameLabel = new Label("MolName: ");
         molNameField = new TextField();
@@ -82,39 +80,17 @@ public class SequenceGUI {
         textArea.setPromptText("Enter a single character sequence (spaces and digits will be ignored");
         borderPane.setCenter(textArea);
         GUIUtils.applyTheme(stageScene);
-        textArea.textProperty().subscribe(() -> setPolymerType());
+        textArea.textProperty().subscribe(() -> setPolymerType(textArea.getText().trim()));
         stage.setScene(stageScene);
     }
 
-    void setPolymerType() {
-        String singleChars = textArea.getText().trim();
-        List<Character> rnaChars = List.of('A','U', 'G', 'C');
-        List<Character> dnaChars = List.of('A','T', 'G', 'C');
-        boolean isRNA = true;
-        boolean isDNA = true;
-        boolean foundResidue = false;
-        for (Character ch : singleChars.toCharArray()) {
-            if (Character.isLetter(ch)) {
-                if (!rnaChars.contains(Character.toUpperCase(ch))) {
-                    isRNA = false;
-                }
-                if (!dnaChars.contains(Character.toUpperCase(ch))) {
-                    isDNA = false;
-                }
-                foundResidue = true;
-            }
-        }
-        if (foundResidue) {
-            if (isRNA) {
-                polymerType.setValue("RNA");
-            } else if (isDNA) {
-                polymerType.setValue("DNA");
-            } else {
-                polymerType.setValue("Protein");
-            }
-        }
+
+    void setPolymerType(String singleChars) {
+        String type = Sequence.getPolymerType(singleChars);
+        polymerType.setValue(type);
     }
-    void addEntity() {
+
+    void addEntity(String singleChars) {
         if (!MoleculeMenuActions.checkForExisting()) {
             return;
         }
@@ -123,7 +99,6 @@ public class SequenceGUI {
             GUIUtils.warn("Polymer", "Please select a polymer type");
             return;
         }
-        String singleChars = textArea.getText().trim();
         String molName = molNameField.getText().trim();
         if (molName.length() == 0) {
             GUIUtils.warn("Molecule Name", "Please enter a molecule name");
@@ -135,17 +110,8 @@ public class SequenceGUI {
             return;
         }
         Sequence sequence = new Sequence();
-        List<String> seqList = new ArrayList<>();
-        for (char ch : singleChars.toCharArray()) {
-            if (Character.isLetter(ch)) {
-                String resName = String.valueOf(ch);
-                if (type.equals("Protein")) {
-                    resName = AtomParser.convert1To3(resName);
-                }
-                seqList.add(resName);
+        List<String> seqList = Sequence.getSequence(singleChars);
 
-            }
-        }
         if (!seqList.isEmpty()) {
             try {
                 Molecule mol = (Molecule) sequence.read(polymerName, seqList, "", molName);
