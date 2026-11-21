@@ -143,16 +143,20 @@ public class RNAConnectionTable {
 
     }
 
-    public static Optional<Molecule> parseFile(Path path) throws IOException, MoleculeIOException {
-        Molecule molecule = null;
+    public static Optional<DbnParser.DbnEntry> parseFile(Path path) throws IOException, MoleculeIOException {
+        DbnParser.DbnEntry dbnEntry = null;
         var ctOpt = getCtStructure(path);
 
         if (ctOpt.isPresent()) {
             CtStructure ctStructure = ctOpt.get();
             StringBuilder stringBuilder = new StringBuilder();
+            int[] pairMap = new int[ctStructure.header().residueCount];
+            int i = 0;
             for (CtRow ctRow : ctStructure.rows) {
                 stringBuilder.append(ctRow.base);
+                pairMap[i] = ctRow.pairIndex - 1;
             }
+            String dotBracket = DbnParser.toDotBracket(pairMap);
             Sequence sequence = new Sequence();
             List<String> seq = Sequence.getSequence(stringBuilder.toString());
             String name = path.getFileName().toString();
@@ -160,9 +164,9 @@ public class RNAConnectionTable {
             if (dot != -1) {
                 name = name.substring(0, dot);
             }
-            molecule = (Molecule) sequence.read(name, seq, path.getParent().toString());
+             dbnEntry = new DbnParser.DbnEntry(name, Optional.empty(), stringBuilder.toString(), dotBracket, ctStructure.header.energy, pairMap);
         }
-        return Optional.of(molecule);
+        return Optional.of(dbnEntry);
     }
 
 

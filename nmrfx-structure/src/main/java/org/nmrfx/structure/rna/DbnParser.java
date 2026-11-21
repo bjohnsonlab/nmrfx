@@ -4,15 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalDouble;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,7 +12,7 @@ public class DbnParser {
 
     // Matches the structure string and an optional trailing energy like "(-3.20)" or "[-3.20]"
     private static final Pattern STRUCTURE_LINE_PATTERN = Pattern.compile(
-            "^\\s*([^\\s]+)(?:\\s+[\\(\\[]\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*[\\)\\]])?\\s*$"
+            "^\\s*([^\\s]+)(?:\\s+[(\\[]\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*[)\\]])?\\s*$"
     );
 
     // Valid RNA/DNA bases including standard IUPAC ambiguity codes
@@ -125,7 +117,7 @@ public class DbnParser {
         }
         try (BufferedReader reader = Files.newBufferedReader(filePath)) {
             return isValidDbnReader(reader);
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException _) {
             return false;
         }
     }
@@ -137,7 +129,7 @@ public class DbnParser {
         try {
             List<DbnEntry> entries = parseReader(reader);
             return !entries.isEmpty();
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException _) {
             return false;
         }
     }
@@ -194,9 +186,7 @@ public class DbnParser {
     public static int[] parseAndValidateBrackets(String dotBracket, String entryName) {
         int n = dotBracket.length();
         int[] pairMap = new int[n];
-        for (int i = 0; i < n; i++) {
-            pairMap[i] = -1;
-        }
+        Arrays.fill(pairMap, -1);
 
         // Maintain a separate LIFO stack for each opening bracket character
         Map<Character, Deque<Integer>> stacks = new HashMap<>();
@@ -276,9 +266,7 @@ public class DbnParser {
 
         int n = pairMap.length;
         char[] result = new char[n];
-        for (int i = 0; i < n; i++) {
-            result[i] = '.';
-        }
+        Arrays.fill(result, '.');
 
         // Track assigned pairs (i, j) per tier to detect crossings
         List<List<int[]>> tierPairs = new ArrayList<>();

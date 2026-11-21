@@ -62,6 +62,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
     private Stage stage;
     SSViewer ssViewer;
     MolSceneController molSceneController;
+    List<DbnParser.DbnEntry> dbnEntries = new ArrayList<>();
 
     @FXML
     GridPane dotBracketControls;
@@ -464,20 +465,25 @@ public class RNASSViewController implements Initializable, StageBasedController,
             Sequence seq = new Sequence();
             try {
                 if (RNAConnectionTable.isValidCtFile(path)) {
-                    var molOpt = RNAConnectionTable.parseFile(path);
-                    if (molOpt.isPresent()) {
-                        Molecule molecule = molOpt.get();
-                    }
+                     var dbnOpt = RNAConnectionTable.parseFile(path);
+                     if (dbnOpt.isPresent()) {
+                         DbnParser.DbnEntry dbnEntry = dbnOpt.get();
+                         MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+                         setDB(dbnEntry.dotBracket());
+                         dbnEntries.clear();
+                         dbnEntries.add(dbnEntry);
+                     }
                 } else if (DbnParser.isValidDbnFile(path)) {
-                    List<DbnParser.DbnEntry> dbnEntries = DbnParser.parseFile(path);
-                    if (!dbnEntries.isEmpty()) {
+                    List<DbnParser.DbnEntry> fileEntries = DbnParser.parseFile(path);
+                    if (!fileEntries.isEmpty()) {
+                        dbnEntries.clear();
+                        dbnEntries.addAll(fileEntries);
                         DbnParser.DbnEntry dbnEntry = dbnEntries.getFirst();
-                        MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), "A", "A");
+                        MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
                         setDB(dbnEntry.dotBracket());
                     }
-
                 } else {
-                    Molecule molecule = (Molecule) seq.read(file.toString());
+                    seq.read(file.toString());
                 }
                 layoutSS();
             } catch (MoleculeIOException | InvalidMoleculeException | IOException e) {
@@ -609,7 +615,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         } else {
 
             if (molecule.getDotBracket().isEmpty()) {
-                initWithAllDots();
+                initWithAllDots(molecule);
             }
             String dotBracket = molecule.getDotBracket();
             ssViewer.clearAllNodeTypes();
@@ -632,8 +638,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         }
     }
 
-    void initWithAllDots() {
-        Molecule molecule = Molecule.getActive();
+    void initWithAllDots(Molecule molecule) {
         if (molecule != null) {
             List<List<String>> seqs = SSLayout.setupSequence(molecule);
             int nChars = 0;
@@ -727,9 +732,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
         }
         String dotBracket = "";//dotBracketField.getText();
         if (dotBracket.isBlank()) {
-            dotBracket = Molecule.getActive().getDotBracket();
+            Molecule molecule = Molecule.getActive();
+            dotBracket = molecule.getDotBracket();
             if (dotBracket.isBlank()) {
-                initWithAllDots();
+                initWithAllDots(molecule);
                 dotBracket = Molecule.getActive().getDotBracket();
             }
         }
@@ -820,7 +826,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
             molecule.setDotBracket(newDotBracket);
 
             if (molecule.getDotBracket().isEmpty()) {
-                initWithAllDots();
+                initWithAllDots(molecule);
             }
             String dotBracket = molecule.getDotBracket();
             if (dotBracket.isEmpty()) {
