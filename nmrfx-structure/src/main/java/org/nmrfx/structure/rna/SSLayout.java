@@ -1461,7 +1461,7 @@ public class SSLayout implements MultivariateFunction {
             hingeAngles.put(hingeList[i], pars[i]);
         }
         fillPairsNew();
-        double overlap = calcOverlap(report);
+        double overlap = calcOverlap(false);
         double rG = calcRG();
         double sumPars = 0.0;
         for (double p : pars) {
@@ -1574,7 +1574,10 @@ public class SSLayout implements MultivariateFunction {
         for (int i = 0; i < bounds.size(); i += 2) {
             valueBaseStart = bounds.get(i);
             valueBaseEnd = bounds.get(i + 1);
-            refineCMAES(angleMax);
+            double overlap = calcOverlap(false);
+            if (overlap > 0.5) {
+                refineCMAES(angleMax);
+            }
         }
     }
 
