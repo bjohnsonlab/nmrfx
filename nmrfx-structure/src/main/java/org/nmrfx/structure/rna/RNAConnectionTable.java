@@ -2,10 +2,10 @@ package org.nmrfx.structure.rna;
 
 import org.nmrfx.chemistry.io.MoleculeIOException;
 import org.nmrfx.chemistry.io.Sequence;
-import org.nmrfx.structure.chemistry.Molecule;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -164,7 +164,7 @@ public class RNAConnectionTable {
             if (dot != -1) {
                 name = name.substring(0, dot);
             }
-             dbnEntry = new DbnParser.DbnEntry(name, Optional.empty(), stringBuilder.toString(), dotBracket, ctStructure.header.energy, pairMap);
+            dbnEntry = new DbnParser.DbnEntry(name, Optional.empty(), stringBuilder.toString(), dotBracket, ctStructure.header.energy, pairMap);
         }
         return Optional.of(dbnEntry);
     }
@@ -187,4 +187,73 @@ public class RNAConnectionTable {
         }
     }
 
+    public static Optional<int[]> getPairMap(String pairString, int seqLen) {
+        String[] pairFields = pairString.split(",");
+        int[] pairMap = new int[seqLen];
+        Arrays.fill(pairMap, -1);
+        try {
+            for (int i = 0; i < pairFields.length; i += 2) {
+                int iPos = Integer.parseInt(pairFields[i]);
+                int jPos = Integer.parseInt(pairFields[i + 1]);
+                if (jPos > iPos) {
+                    pairMap[iPos] = jPos;
+                    pairMap[jPos] = iPos;
+                }
+            }
+        } catch (NumberFormatException numberFormatException) {
+            pairMap = null;
+        }
+        return Optional.ofNullable(pairMap);
+    }
+
+    public static List<DbnParser.DbnEntry> parseTrainFile(Path path) throws IOException, MoleculeIOException {
+        List<String> lines = Files.readAllLines(path);
+        List<DbnParser.DbnEntry> dbnEntries = new ArrayList<>();
+        int iLine = 0;
+        for (String line : lines) {
+            String[] fields = line.trim().split(";");
+            if (fields.length > 1) {
+                String seq = fields[0];
+                String pairs = fields[1];
+                var pairMapOpt = getPairMap(pairs, seq.length());
+                if (pairMapOpt.isPresent()) {
+                    String name;
+                    if (fields.length > 2) {
+                        name = fields[2];
+                    } else {
+                        name = "RNA" + (iLine + 1);
+                    }
+                    String dotBracket = DbnParser.toDotBracket(pairMapOpt.get());
+                    DbnParser.DbnEntry dbnEntry = new DbnParser.DbnEntry(name, Optional.empty(), seq, dotBracket, OptionalDouble.empty(), pairMapOpt.get());
+                    dbnEntries.add(dbnEntry);
+                    iLine++;
+                }
+            }
+        }
+
+        return dbnEntries;
+    }
+
+
+    public static boolean isValidTrainFile(Path filePath) {
+        if (filePath == null || !Files.isRegularFile(filePath) || !Files.isReadable(filePath)) {
+            return false;
+        }
+        String line = null;
+        try (BufferedReader reader = Files.newBufferedReader(filePath, StandardCharsets.UTF_8)) {
+            line = reader.readLine(); // Returns null if the file is empty
+        } catch (IOException ioException) {
+            return false;
+        }
+        boolean ok = false;
+        if (line != null) {
+            String[] fields = line.trim().split(";");
+            if (fields.length > 1) {
+                if (DbnParser.isSequenceLine(fields[0]) && getPairMap(fields[1], fields[0].length()).isPresent()) {
+                    ok = true;
+                }
+            }
+        }
+        return ok;
+    }
 }

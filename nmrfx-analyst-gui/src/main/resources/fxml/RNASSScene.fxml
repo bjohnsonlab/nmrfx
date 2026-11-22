@@ -67,6 +67,32 @@
                     </ScrollPane>
                 </HBox>
             </Tab>
+            <Tab text="Chooser">
+                <VBox>
+
+                    <ToolBar HBox.hgrow="ALWAYS">
+                        <Label text="Sequences"/>
+                        <Spinner fx:id="seqSpinner" prefWidth="150"/>
+                        <Label text="Sec. Structures"/>
+                        <Spinner fx:id="ssSpinner" prefWidth="150"/>
+                        <Button text="Auto Arrange" onAction="#autoRefine"/>
+                        <Pane HBox.hgrow="ALWAYS"/>
+                    </ToolBar>
+                    <ToolBar>
+                        <MenuButton mnemonicParsing="false" text="Matching">
+                            <items>
+                                <MenuItem mnemonicParsing="false" onAction="#scoreSecStructures"
+                                          text="Match"/>
+                                <MenuItem mnemonicParsing="false" onAction="#selectSecStructure"
+                                          text="Select"/>
+                            </items>
+                        </MenuButton>
+                        <Label fx:id="rnaSecStructureScoreLabel"/>
+                    </ToolBar>
+                </VBox>
+
+            </Tab>
+
             <Tab text="Secondary Structure">
                 <ToolBar>
                     <Button mnemonicParsing="false" onAction="#loadFromFile"
@@ -125,34 +151,13 @@
                         <Label text="Terminal Angles"/>
                         <Slider fx:id="terminalSlider" min="0.0" max="90.0" value="5.0"/>
                         <TextField fx:id="terminalField" prefWidth="60"/>
-                    </ToolBar>
-                </VBox>
-            </Tab>
-            <Tab text="Chooser">
-                <VBox>
-
-                    <ToolBar HBox.hgrow="ALWAYS">
-                        <Label text="Sec. Structure Selector"/>
-                        <Spinner fx:id="ssSpinner" prefWidth="150"/>
                         <CheckBox fx:id="ssDisplayCheckBox" text="Show Sec. Struct."/>
                         <CheckBox fx:id="mapDisplayCheckBox" text="Show Map"/>
-                        <Pane HBox.hgrow="ALWAYS"/>
-                    </ToolBar>
-                    <ToolBar>
-                        <MenuButton mnemonicParsing="false" text="Matching">
-                            <items>
-                                <MenuItem mnemonicParsing="false" onAction="#scoreSecStructures"
-                                          text="Match"/>
-                                <MenuItem mnemonicParsing="false" onAction="#selectSecStructure"
-                                          text="Select"/>
-                            </items>
-                        </MenuButton>
-                        <Label fx:id="rnaSecStructureScoreLabel"/>
+
                     </ToolBar>
                 </VBox>
-
             </Tab>
-            <Tab text="Color">
+                <Tab text="Color">
                 <VBox>
                     <ToolBar fx:id="colorBar">
                     </ToolBar>

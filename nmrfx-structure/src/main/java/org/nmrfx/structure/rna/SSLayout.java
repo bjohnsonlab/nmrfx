@@ -1368,6 +1368,13 @@ public class SSLayout implements MultivariateFunction {
                             System.out.println(iHelix.startI + " HH " + jHelix.startI + " " + overlap);
                         }
                     }
+
+                }
+            }
+            for (OverlapCircle overlapCircle : iHelix.overlapCircles) {
+                for (int j = 0; j < overlapCircles.size(); j++) {
+                    OverlapCircle overlapCircle2 = overlapCircles.get(j);
+                    sum += overlapCircle.overlap(overlapCircle2);
                 }
             }
         }
@@ -1394,6 +1401,11 @@ public class SSLayout implements MultivariateFunction {
                 }
 
             }
+            for (int j = 0; j < overlapCircles.size(); j++) {
+                OverlapCircle overlapCircle2 = overlapCircles.get(j);
+                sum += iLoop.overlapCircle.overlap(overlapCircle2);
+            }
+
         }
         for (int i = 0; i < helixBoundsList.size(); i++) {
             HelixBounds iHelix = helixBoundsList.get(i);
@@ -1421,13 +1433,6 @@ public class SSLayout implements MultivariateFunction {
             }
         }
 
-//        for (int i = 0; i < overlapCircles.size(); i++) {
-//            OverlapCircle overlapCircle1 = overlapCircles.get(i);
-//            for (int j = i + 1; j < overlapCircles.size(); j++) {
-//                OverlapCircle overlapCircle2 = overlapCircles.get(j);
-//                sum += overlapCircle1.overlap(overlapCircle2);
-//            }
-//        }
         return sum;
     }
 

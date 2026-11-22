@@ -62,13 +62,14 @@ public class RNASSViewController implements Initializable, StageBasedController,
     private Stage stage;
     SSViewer ssViewer;
     MolSceneController molSceneController;
-    List<DbnParser.DbnEntry> dbnEntries = new ArrayList<>();
 
     @FXML
     GridPane dotBracketControls;
 
     @FXML
     GridPane dotBracketPane;
+    @FXML
+    Spinner<DbnParser.DbnEntry> seqSpinner;
     @FXML
     Spinner<SecondaryStructureEntry> ssSpinner;
     @FXML
@@ -139,7 +140,6 @@ public class RNASSViewController implements Initializable, StageBasedController,
     SSPredictor ssPredictor = null;
     PeakList peakList = null;
 
-    List<String> fileSecondaryStructures = new ArrayList<>();
 
     @FXML
     ToolBar colorBar;
@@ -153,7 +153,11 @@ public class RNASSViewController implements Initializable, StageBasedController,
     Map<String, List<CheckBox>> atomCheckItems = new HashMap<>();
     List<CheckMenuItem> peakClassCheckItems = new ArrayList<>();
     Background defaultBackground = new Background(new BackgroundFill(Color.WHITE, CornerRadii.EMPTY, Insets.EMPTY));
+
+
+    List<String> fileSecondaryStructures = new ArrayList<>();
     ObservableList<SecondaryStructureEntry> ssList = FXCollections.observableArrayList();
+    ObservableList<DbnParser.DbnEntry> dbnEntries = FXCollections.observableArrayList();
 
     public void autoRefine(ActionEvent event) {
         ssViewer.autoRefine();
@@ -298,6 +302,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
             menuItem.selectedProperty().addListener(
                     (a, b, c) -> updatePeaks());
         }
+        seqSpinner.setDisable(true);
         ssSpinner.setDisable(true);
         gammaSlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
             if (!isChanging) {
@@ -328,6 +333,11 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssSpinner.setValueFactory(factory);
         ContextMenu menu = new ContextMenu();
         ssSpinner.getEditor().setContextMenu(menu);
+
+        SpinnerValueFactory.ListSpinnerValueFactory<DbnParser.DbnEntry> seqFactory = new SpinnerValueFactory.ListSpinnerValueFactory<>(dbnEntries);
+        seqSpinner.setValueFactory(seqFactory);
+        ContextMenu seqMenu = new ContextMenu();
+        seqSpinner.getEditor().setContextMenu(seqMenu);
 
         ToggleButton colorByBaseButton = new ToggleButton("Base");
         colorByBaseButton.setUserData(SSViewer.ColorMode.BASE);
@@ -464,7 +474,15 @@ public class RNASSViewController implements Initializable, StageBasedController,
             Path path = file.toPath();
             Sequence seq = new Sequence();
             try {
-                if (RNAConnectionTable.isValidCtFile(path)) {
+                if (RNAConnectionTable.isValidTrainFile(path)) {
+                    dbnEntries.clear();
+                    dbnEntries.addAll(RNAConnectionTable.parseTrainFile(path));
+                    DbnParser.DbnEntry dbnEntry = dbnEntries.getFirst();
+                    MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+                    setDB(dbnEntry.dotBracket());
+                    setupSeqSpinner();
+
+                } else if (RNAConnectionTable.isValidCtFile(path)) {
                      var dbnOpt = RNAConnectionTable.parseFile(path);
                      if (dbnOpt.isPresent()) {
                          DbnParser.DbnEntry dbnEntry = dbnOpt.get();
@@ -472,6 +490,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
                          setDB(dbnEntry.dotBracket());
                          dbnEntries.clear();
                          dbnEntries.add(dbnEntry);
+                         setupSeqSpinner();
                      }
                 } else if (DbnParser.isValidDbnFile(path)) {
                     List<DbnParser.DbnEntry> fileEntries = DbnParser.parseFile(path);
@@ -481,6 +500,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
                         DbnParser.DbnEntry dbnEntry = dbnEntries.getFirst();
                         MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
                         setDB(dbnEntry.dotBracket());
+                        setupSeqSpinner();
                     }
                 } else {
                     seq.read(file.toString());
@@ -1005,6 +1025,32 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssSpinner.getValueFactory().setValue(ssList.getFirst());
         ssSpinner.setDisable(false);
         ssSpinner.getValueFactory().valueProperty().addListener(e -> showSelectedSS());
+    }
+
+    void setupSeqSpinner() {
+        seqSpinner.setDisable(true);
+        seqSpinner.getEditor().getContextMenu().getItems().clear();
+        seqSpinner.getEditor().setOnContextMenuRequested(e -> updateSeqContextMenu());
+        seqSpinner.getValueFactory().setValue(dbnEntries.getFirst());
+        seqSpinner.setDisable(false);
+        seqSpinner.getValueFactory().valueProperty().addListener(e -> showSelectedSeq());
+
+    }
+
+    void updateSeqContextMenu() {
+        seqSpinner.getEditor().getContextMenu().getItems().clear();
+        for (DbnParser.DbnEntry dbnEntry : dbnEntries) {
+            MenuItem item = new MenuItem(dbnEntry.name());
+            item.setOnAction(e -> seqSpinner.getValueFactory().setValue(dbnEntry));
+            seqSpinner.getEditor().getContextMenu().getItems().add(item);
+        }
+    }
+
+    void showSelectedSeq() {
+        DbnParser.DbnEntry dbnEntry = seqSpinner.getValue();
+        MoleculeFactory.clearAllMolecules();
+        MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+        setDB(dbnEntry.dotBracket());
     }
 
     void showSelectedSS() {

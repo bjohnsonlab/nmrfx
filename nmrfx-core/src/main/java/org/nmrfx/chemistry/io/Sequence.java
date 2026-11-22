@@ -35,7 +35,7 @@ import java.util.stream.Stream;
  */
 public class Sequence {
     private static final Logger log = LoggerFactory.getLogger(Sequence.class);
-    private static final boolean USE_COARSE = false;
+    private static final boolean USE_COARSE = true;
     private static final Map<String, String> RESIDUE_ALIASES = new HashMap<>();
     private static final List<String> AMINO_ACID_NAMES = new ArrayList<>();
 

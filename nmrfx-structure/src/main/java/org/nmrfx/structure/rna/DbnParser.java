@@ -48,6 +48,10 @@ public class DbnParser {
         public boolean isPaired(int zeroBasedIndex) {
             return pairMap[zeroBasedIndex] != -1;
         }
+
+        public String toString() {
+            return name;
+        }
     }
 
     /**
@@ -134,7 +138,7 @@ public class DbnParser {
         }
     }
 
-    private static boolean isSequenceLine(String line) {
+    public static boolean isSequenceLine(String line) {
         return SEQUENCE_PATTERN.matcher(line.toUpperCase()).matches();
     }
 
