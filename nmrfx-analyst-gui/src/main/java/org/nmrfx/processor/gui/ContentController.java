@@ -4,12 +4,12 @@ import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
-import javafx.scene.control.Accordion;
-import javafx.scene.control.ChoiceBox;
-import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TitledPane;
+import javafx.scene.Node;
+import javafx.scene.control.*;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.util.Subscription;
 import org.controlsfx.control.ListSelectionView;
 import org.nmrfx.fxutil.Fxml;
 import org.nmrfx.peaks.PeakList;
@@ -24,15 +24,17 @@ import java.util.List;
 public class ContentController implements NmrControlRightSideContent {
     private static final Logger log = LoggerFactory.getLogger(ContentController.class);
     @FXML
+    public Tab datasetTab;
+    @FXML
+    public Tab peakTab;
+    @FXML
+    public TabPane contentTabPane;
+    @FXML
     VBox contentVBox;
     @FXML
     ScrollPane contentScrollPane;
     @FXML
     Accordion contentAccordion;
-    @FXML
-    TitledPane datasetTitledPane;
-    @FXML
-    TitledPane peakTitledPane;
     @FXML
     ListSelectionView<String> datasetSelectionView;
     @FXML
@@ -43,6 +45,8 @@ public class ContentController implements NmrControlRightSideContent {
     PolyChart chart;
     ListChangeListener<String> peakTargetListener;
     ChoiceBox<String> showOnlyCompatibleBox = new ChoiceBox<>();
+    private Subscription datasetSub;
+    private Subscription peakSub;
 
     public static ContentController create(FXMLController fxmlController) {
         Fxml.Builder builder = Fxml.load(ContentController.class, "ContentController.fxml");
@@ -65,10 +69,41 @@ public class ContentController implements NmrControlRightSideContent {
 
         peakTargetListener = (ListChangeListener.Change<? extends String> c) -> updateChartPeakLists();
         peakView.getTargetItems().addListener(peakTargetListener);
-        GUIProject.getActive().addDatasetListSubscription(this::update);
-        GUIProject.getActive().addPeakListSubscription(this::update);
-        peakTitledPane.expandedProperty().addListener(e -> update());
-        datasetTitledPane.expandedProperty().addListener(e -> update());
+        datasetSub = GUIProject.getActive().addDatasetListSubscription(this::update);
+        peakSub = GUIProject.getActive().addPeakListSubscription(this::update);
+        datasetTab.selectedProperty().addListener(e -> update());
+        peakTab.selectedProperty().addListener(e -> update());
+        VBox.setVgrow(contentTabPane, Priority.ALWAYS);
+        VBox.setVgrow(datasetSelectionView, Priority.ALWAYS);
+        VBox.setVgrow(peakView, Priority.ALWAYS);
+
+
+        datasetSelectionView.skinProperty().addListener((obs, oldSkin, newSkin) -> {
+            if (newSkin != null) {
+                Node centerContent = newSkin.getNode();
+                if (centerContent != null) {
+                    centerContent.lookupAll(".button").forEach(node -> {
+                        if (node instanceof Button btn) {
+                            btn.getStyleClass().setAll("button", "button-outlined");
+                            Node glyphNode = btn.getGraphic();
+
+                            // ControlsFX Glyphs act as Labeled text nodes under the hood
+                            if (glyphNode instanceof javafx.scene.control.Labeled glyphLabel) {
+                                glyphLabel.setStyle("");
+                                glyphLabel.textFillProperty().bind(btn.textFillProperty());
+                            }
+                        }
+                    });
+                }
+            }
+        });
+
+    }
+
+    public void close() {
+        if (datasetSub != null) datasetSub.unsubscribe();
+        if (peakSub != null) peakSub.unsubscribe();
+        peakView.getTargetItems().removeListener(peakTargetListener);
     }
 
     public Pane getPane() {

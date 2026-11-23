@@ -98,6 +98,12 @@ public class AnalystApp extends Application {
 
     @Override
     public void start(Stage stage) throws Exception {
+
+        AnalystPrefs.setTheme();
+
+        Platform.Preferences preferences = Platform.getPreferences();
+        preferences.colorSchemeProperty().addListener((observable, oldScheme, newScheme) -> AnalystPrefs.setTheme());
+
         Log.setupMemoryAppender();
 
         //necessary to avoid "," as a decimal separator in output files or python scripts
@@ -142,6 +148,8 @@ public class AnalystApp extends Application {
         moleculeMap = FXCollections.observableHashMap();
         MoleculeFactory.setMoleculeMap(moleculeMap);
         ProjectBase.getActive().projectChanged(false);
+        String lastVersionChecked = AnalystPrefs.getLastVersion();
+        VersionManager.checkVersionWithConveyor(lastVersionChecked);
     }
 
     @Override
@@ -261,14 +269,18 @@ public class AnalystApp extends Application {
         }
     }
 
-    String pluginCommand(String s) {
+    Object pluginCommand(String s) {
         String[] fields = s.split(" ");
         if ((fields.length == 2) && fields[0].equalsIgnoreCase("nw.showPeak")) {
             Peak peak = PeakList.getAPeak(fields[1]);
             if (peak != null) {
                 GUIScripter.showPeak(peak);
             }
+        } else if ((fields.length == 1) && fields[0].equalsIgnoreCase("nw.getScanTable")) {
+            GUIScripterAdvanced guiScripterAdvanced = new GUIScripterAdvanced();
+            return guiScripterAdvanced.getScannerTable();
         }
+
         return "";
     }
 
@@ -315,7 +327,6 @@ public class AnalystApp extends Application {
             System.exit(0);
         }
     }
-
 
 
     public void advanced(MenuItem startAdvancedItem) {
@@ -366,6 +377,7 @@ public class AnalystApp extends Application {
                 try {
                     Thread.sleep(500);
                 } catch (InterruptedException ex) {
+                    log.warn("Git commit ", ex);
                     break;
                 }
                 iTry++;
@@ -410,6 +422,10 @@ public class AnalystApp extends Application {
         MenuItem scannerToolItem = new MenuItem("Show Scanner");
         statusBar.addToToolMenu(scannerToolItem);
         scannerToolItem.setOnAction(e -> showScannerTool());
+
+        MenuItem compoundToolItem = new MenuItem("Show Compounds");
+        statusBar.addToToolMenu(compoundToolItem);
+        compoundToolItem.setOnAction(e -> controller.showCompoundTool());
 
         Menu proteinMenu = new Menu("Protein Tools");
         statusBar.addToToolMenu(proteinMenu);
@@ -643,13 +659,13 @@ public class AnalystApp extends Application {
                 PreferencesController.getPeakShapeDirectFactor(),
                 PreferencesController.getPeakShapeIndirectFactor());
     }
+
     public static void showHistoryAction(ActionEvent event) {
         GUIProject guiProject = GUIProject.getActive();
         if ((guiProject != null) && (guiProject.getGitManager() != null)) {
             guiProject.getGitManager().showHistoryAction(event);
         }
     }
-
 
 
     public static void addMoleculeListener(MapChangeListener<String, MoleculeBase> listener) {

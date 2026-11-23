@@ -1,7 +1,5 @@
 package org.nmrfx.analyst.gui.tools;
 
-import de.jensd.fx.glyphs.GlyphsDude;
-import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import javafx.beans.InvalidationListener;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -29,7 +27,9 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 import javafx.stage.FileChooser;
+import javafx.util.Subscription;
 import org.controlsfx.dialog.ExceptionDialog;
+import org.kordamp.ikonli.material2.Material2AL;
 import org.nmrfx.analyst.gui.AnalystApp;
 import org.nmrfx.chemistry.Atom;
 import org.nmrfx.chemistry.Polymer;
@@ -107,6 +107,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     TextField peakIdField;
     MenuButton peakListMenuButton;
     MenuButton arrangeMenuButton;
+    MenuButton rowsMenuButton;
     ToggleButton deleteButton;
     ChoiceBox<SpinSystems.ClusterModes> clusterModesChoiceBox;
     PeakList navigationPeakList;
@@ -164,6 +165,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     Map<SpinSystem, Color> spinSystemColorMap = new HashMap<>();
 
     ResSeqMatcher resSeqMatcher = null;
+    Subscription peakSub = null;
 
     public RunAboutGUI(FXMLController controller, Consumer<RunAboutGUI> closeAction) {
         this.controller = controller;
@@ -209,7 +211,16 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     }
 
     public void close() {
-        closeAction.accept(this);
+        if (GUIUtils.affirm("Remove RunAbout Tool?")) {
+            closeAction.accept(this);
+            if (runAbout != null) {
+                runAbout.close();
+                if (peakSub != null) {
+                    peakSub.unsubscribe();
+                }
+            }
+            clear();
+        }
     }
 
     public TabPane getTabPane() {
@@ -442,7 +453,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         ToolBar buttonBar = new ToolBar();
 
         peakTableView.setStyle("-fx-font-size: 14");
-        Button closeButton = GlyphsDude.createIconButton(FontAwesomeIcon.MINUS_CIRCLE, "Close", AnalystApp.ICON_SIZE_STR, AnalystApp.REG_FONT_SIZE_STR, ContentDisplay.LEFT);
+        Button closeButton = GUIUtils.closeButton(ContentDisplay.LEFT);
         closeButton.setOnAction(e -> close());
         if (closeAction != null) {
             buttonBar.getItems().add(closeButton);
@@ -511,7 +522,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         }
         peakTableView.getItems().addAll(peakListSelectors);
 
-        GUIProject.getActive().addPeakListSubscription(this::updatePeakTableView);
+        peakSub = GUIProject.getActive().addPeakListSubscription(this::updatePeakTableView);
 
         Button configureButton = new Button("Inspector");
         configureButton.setOnAction(e -> inspectPeakList());
@@ -665,22 +676,22 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
 
         ArrayList<Button> buttons = new ArrayList<>();
         Button bButton;
-        Button closeButton = GlyphsDude.createIconButton(FontAwesomeIcon.MINUS_CIRCLE, "Close", AnalystApp.ICON_SIZE_STR, AnalystApp.REG_FONT_SIZE_STR, ContentDisplay.LEFT);
+        Button closeButton = GUIUtils.closeButton(ContentDisplay.LEFT);
         closeButton.setOnAction(e -> close());
 
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.FAST_BACKWARD, "", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.GRAPHIC_ONLY);
+        bButton = GUIUtils.firstItemButton();
         bButton.setOnAction(navigator::firstPeak);
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.BACKWARD, "", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.GRAPHIC_ONLY);
+        bButton = GUIUtils.previousItemButton();
         bButton.setOnAction(navigator::previousPeak);
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.FORWARD, "", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.GRAPHIC_ONLY);
+        bButton = GUIUtils.nextItemButton();
         bButton.setOnAction(navigator::nextPeak);
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.FAST_FORWARD, "", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.GRAPHIC_ONLY);
+        bButton = GUIUtils.lastItemButton();
         bButton.setOnAction(navigator::lastPeak);
         buttons.add(bButton);
-        deleteButton = GlyphsDude.createIconToggleButton(FontAwesomeIcon.BAN, "", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.GRAPHIC_ONLY);
+        deleteButton = GUIUtils.toggleButton(Material2AL.DELETE, null);
         // prevent accidental activation when inspector gets focus after hitting space bar on peak in spectrum
         // a second space bar hit would activate
         deleteButton.setOnKeyPressed(Event::consume);
@@ -696,6 +707,9 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
 
         arrangeMenuButton = new MenuButton("Arrangements");
         navigatorToolBar.getItems().add(arrangeMenuButton);
+
+        rowsMenuButton = new MenuButton("Rows");
+        navigatorToolBar.getItems().add(rowsMenuButton);
 
         MenuButton actionMenuButton = new MenuButton("Actions");
         navigatorToolBar.getItems().add(actionMenuButton);
@@ -713,18 +727,24 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         filterItem.setOnAction(e -> filter());
         actionMenuButton.getItems().add(filterItem);
 
-        MenuItem assembleItem = new MenuItem("Assemble");
+        MenuItem assembleItem = new MenuItem("Assemble Spin Systems");
         assembleItem.setOnAction(e -> {
-            assemble();
-            clusterStatus.refresh();
+            if (GUIUtils.affirm("This will unlink previous fragments, continue?")) {
+                assemble();
+                clusterStatus.refresh();
+            }
         });
         actionMenuButton.getItems().add(assembleItem);
 
-        MenuItem calcCombItem = new MenuItem("Combinations");
-        calcCombItem.setOnAction(e -> runAbout.calcCombinations());
+        MenuItem calcCombItem = new MenuItem("Assign Atom Types");
+        calcCombItem.setOnAction(e -> {
+            if (GUIUtils.affirm("This will undo previous atom typing, continue?")) {
+                calcCombinations();
+            }
+        });
         actionMenuButton.getItems().add(calcCombItem);
-        MenuItem compareItem = new MenuItem("Compare");
-        compareItem.setOnAction(e -> runAbout.compare());
+        MenuItem compareItem = new MenuItem("Match Adjacent");
+        compareItem.setOnAction(e -> compare());
         actionMenuButton.getItems().add(compareItem);
 
         toolBar.getItems().addAll(buttons);
@@ -748,6 +768,10 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         MenuItem moveItem = new MenuItem("Move to Cluster");
         moveItem.setOnAction(e -> moveToThisCluster());
         spinSysMenuButton.getItems().add(moveItem);
+
+        MenuItem addSpinSystem = new MenuItem("Add SpinSystem");
+        addSpinSystem.setOnAction(e -> addSpinSystem());
+        spinSysMenuButton.getItems().add(addSpinSystem);
 
         MenuItem analyzeItem = new MenuItem("Analyze");
         analyzeItem.setOnAction(e -> analyzeSystem());
@@ -840,6 +864,29 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         this.navigatorToolBar.heightProperty().addListener((observable, oldValue, newValue) -> GUIUtils.toolbarAdjustHeights(List.of(navigatorToolBar)));
     }
 
+    boolean missingRefShifts(String title) {
+        boolean missingRefShifts = runAbout.missingRefShifts();
+        if (missingRefShifts) {
+            GUIUtils.warn(title, "Missing Reference Shift Errors");
+            return true;
+        } else {
+            return false;
+        }
+
+    }
+
+    void compare() {
+        if (!missingRefShifts("Compare")) {
+            runAbout.compare();
+        }
+    }
+
+    void calcCombinations() {
+        if (!missingRefShifts("Combinations")) {
+            runAbout.calcCombinations();
+        }
+    }
+
     class ClusterStatus {
 
         HBox hBox;
@@ -884,7 +931,11 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             labelMap.clear();
             int col = 0;
             for (int k = 0; k < 2; k++) {
-                for (SpinSystem.AtomEnum atomEnum : SpinSystem.AtomEnum.values()) {
+                List<SpinSystem.AtomEnum> atomEnums = SpinSystem.AtomEnum.values().stream().toList();
+                if (k == 0) {
+                    atomEnums = atomEnums.reversed();
+                }
+                for (SpinSystem.AtomEnum atomEnum : atomEnums) {
                     int n = runAbout.getExpected(k, atomEnum);
                     if (n != 0) {
                         String aName = atomEnum.name();
@@ -896,10 +947,17 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                         Label label = new Label(aName);
                         label.setMinWidth(45.0);
                         pane1.add(label, col, 0);
+
                         Label labelPPM = new Label(String.valueOf(n));
                         labelPPM.setMinWidth(45.0);
                         labelMap.put(aName, labelPPM);
                         pane1.add(labelPPM, col, 1);
+
+                        Label matchLabelPPM = new Label(String.valueOf(n));
+                        matchLabelPPM.setMinWidth(45.0);
+                        labelMap.put(aName+"_match_"+k, matchLabelPPM);
+                        pane1.add(matchLabelPPM, col, 2);
+
                         col++;
                     }
                 }
@@ -909,6 +967,8 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             int i = 0;
             leftResidues.clear();
             rightResidues.clear();
+            leftGroup.getChildren().clear();
+            rightGroup.getChildren().clear();
             double width = 20.0;
             for (String aaName : AtomParser.getAANames()) {
                 String aaChar = AtomParser.convert3To1(aaName);
@@ -918,14 +978,14 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                 rightResidues.add(rightLabel);
                 leftGroup.getChildren().add(leftLabel);
                 rightGroup.getChildren().add(rightLabel);
-                leftLabel.place(x, y, width, width);
-                rightLabel.place(x, y, width, width);
+                leftLabel.place(x, y, leftLabel.width, leftLabel.height);
+                rightLabel.place(x, y, rightLabel.width, rightLabel.height);
                 x += leftLabel.width;
                 i++;
                 if (i >= 10) {
                     i = 0;
                     x = 10.0;
-                    y = y + 20.0;
+                    y = y + leftLabel.height + 4;
                 }
             }
 
@@ -953,6 +1013,24 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                     label.setTooltip(toolTip);
                 }
                 toolTip.setText(String.format("%.1f : %2d", range, nValues));
+            }
+        }
+
+        void setLabel(String aName, double value, double delta) {
+            Label label = labelMap.get(aName);
+            if (!Double.isNaN(value)) {
+                label.setText(String.format("%.1f", value));
+                if (delta > 0.6) {
+                    label.setTextFill(Color.MAGENTA);
+                } else {
+                    label.setTextFill(Color.BLACK);
+                }
+                Tooltip toolTip = label.getTooltip();
+                if (toolTip == null) {
+                    toolTip = new Tooltip();
+                    label.setTooltip(toolTip);
+                }
+                toolTip.setText(String.format("%.1f",delta));
             }
         }
 
@@ -1255,10 +1333,25 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                             viableLabels[i].setText("v");
                             viableLabels[i].setStyle("-fx-background-color:YELLOW");
                         }
+                        List<SeqFragment.ShiftMatch> atomShiftValues;
+                        if (i == 0) {
+                            atomShiftValues = SeqFragment.getAToBValues(matches.get(index));
+                        } else {
+                            atomShiftValues = SeqFragment.getBToAValues(matches.get(index));
+                        }
+                        for (SeqFragment.ShiftMatch atomShiftValue : atomShiftValues) {
+                            String aName = i == 0 ? atomShiftValue.aName().toLowerCase() : atomShiftValue.aName().toUpperCase();
+                            String labelKey = aName+"_match_"+i;
+                            double delta = atomShiftValue.shiftB() != null ? Math.abs(atomShiftValue.shiftA() - atomShiftValue.shiftB()) : 100.0;
+                            clusterStatus.setLabel(labelKey,atomShiftValue.shiftA(), delta);
+                        }
 
                         sysFields[i].setText(String.valueOf(otherSys.getId()));
                         nMatchFields[i].setText(String.valueOf(spinMatch.getN()));
-                        scoreFields[i].setText(String.format("%5.0f", spinMatch.getScore()));
+                        double score = spinMatch.getScore();
+                        scoreFields[i].setText(String.format("%5.0f", score));
+                        Color scoreColor = score < 0.0 ? Color.BLACK : Color.MAGENTA;
+                        scoreFields[i].setTextFill(scoreColor);
                         ok = true;
                     } else {
                         sysFields[i].setText("");
@@ -1288,7 +1381,8 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     class ResidueLabel extends StackPane {
 
         boolean active = false;
-        double width = clusterCharHeight;
+        double height = clusterCharHeight;
+        double width = clusterCharHeight + 4;
         Rectangle rect;
         Line line;
         Line bottomLine;
@@ -1742,6 +1836,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     public void removePeakList() {
         if (navigationPeakList != null) {
             navigationPeakList.removePeakChangeListener(this);
+            navigationPeakList.removePeakStatusChangeListener(this);
         }
         navigationPeakList = null;
         currentPeak = null;
@@ -1759,6 +1854,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             currentPeak = navigationPeakList.getPeak(0);
             setPeakIdField();
             navigationPeakList.registerPeakChangeListener(this);
+            navigationPeakList.registerPeakStatusChangeListener(this);
         }
     }
 
@@ -1773,10 +1869,10 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     }
 
 
-
     void makeGraphMatcher() {
-        GraphMatcherGUI graphMatcherGUI = new GraphMatcherGUI(this, runAbout);
-
+        if (!missingRefShifts("Graph Matcher")) {
+            GraphMatcherGUI graphMatcherGUI = new GraphMatcherGUI(this, runAbout);
+        }
     }
 
     public void setSpinSystems(List<SpinSystem> spinSystems, boolean useBest) {
@@ -1915,8 +2011,8 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             int pIndex = Math.max(0, currentSpinSystem.getConfirmedPrevious());
             int sIndex = Math.max(0, currentSpinSystem.getConfirmedNext());
 
-            gotoSpinSystems(pIndex, sIndex, true);
             clusterStatus.setLabels();
+            gotoSpinSystems(pIndex, sIndex, true);
             var spinSys = currentSpinSystem;
             spinStatus.updateFragment(spinSys);
             refreshRefChart(currentSpinSystem.getRootPeak());
@@ -1928,6 +2024,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     public SpinSystem getCurrentSpinSystem() {
         return currentSpinSystem;
     }
+
     public void scoreFragment() {
         var spinSys = currentSpinSystem;
         spinStatus.updateFragment(spinSys);
@@ -2110,19 +2207,39 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
 
     @Override
     public void peakListChanged(PeakEvent peakEvent) {
-        if (peakEvent.getSource() instanceof PeakList) {
+        if (peakEvent.getSource() instanceof PeakList peakList) {
             if ((peakEvent instanceof PeakListEvent) || (peakEvent instanceof PeakCountEvent)) {
                 peakTableView.refresh();
             }
+        } else if (peakEvent.getSource() instanceof Peak peak) {
+        } else if (peakEvent.getSource() instanceof PeakList.PeakStatusChange peakStatusChange) {
+            Peak peak = peakStatusChange.peak();
+            if (peak.isDeleted()) {
+                deletePeaks(List.of(peak));
+            }
+        } else {
         }
     }
 
     void setupArrangements() {
+        Set<String> rows = new HashSet<>();
         runAboutArrangements.getArrangements().forEach((name, arrangment) -> {
             MenuItem item = new MenuItem(name);
             arrangeMenuButton.getItems().add(item);
             item.setOnAction(e -> genWin(name));
+            rows.addAll(arrangment.getRows());
         });
+        rowsMenuButton.getItems().clear();
+        for (String rowName : rows) {
+            CheckMenuItem checkMenuItem = new CheckMenuItem(rowName);
+            checkMenuItem.setSelected(true);
+            rowsMenuButton.getItems().add(checkMenuItem);
+            checkMenuItem.setOnAction(e -> genWin(currentArrangement));
+        }
+    }
+
+    private Collection<String> getActiveRows() {
+        return rowsMenuButton.getItems().stream().filter(item -> ((CheckMenuItem) item).isSelected()).map(item -> item.getText()).toList();
     }
 
     List<List<String>> getAtomsFromPatterns(List<String> patElems) {
@@ -2206,6 +2323,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         var hncoOpt = foundPeakLists.stream().filter(p -> p.getExperimentType().equals("HNCO")).findFirst();
         hncoOpt.ifPresent(p -> refListObj.set(p));
     }
+
     void setupRunAbout() {
         if (!runAbout.isActive() ||
                 GUIUtils.affirm("Peak lists already setup, Setup again?")) {
@@ -2221,6 +2339,10 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                 peakTableView.refresh();
             }
         }
+    }
+
+    public void setRefList(PeakList peakList) {
+        refListObj.set(peakList);
     }
 
     void loadArrangements() {
@@ -2263,11 +2385,11 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             return;
         }
         var currentLists = runAbout.getPeakLists();
-        var peakLists = peakTableView.getItems().stream().
+        var newPeakLists = peakTableView.getItems().stream().
                 filter(PeakListSelection::getActive).
                 map(p -> p.peakList).
                 filter(p -> !currentLists.contains(p)).toList();
-        runAbout.addLists(peakLists);
+        runAbout.addLists(newPeakLists);
         clusterStatus.refresh();
         genWin(currentArrangement);
         gotoSpinSystems();
@@ -2320,6 +2442,9 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         for (var peakList : PeakList.peakLists()) {
             peakList.registerPeakListChangeListener(this);
             peakList.registerPeakCountChangeListener(this);
+            peakList.registerPeakChangeListener(this);
+            peakList.registerPeakStatusChangeListener(this);
+
         }
     }
 
@@ -2327,6 +2452,8 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         for (var peakList : PeakList.peakLists()) {
             peakList.removePeakListChangeListener(this);
             peakList.removePeakCountChangeListener(this);
+            peakList.removePeakChangeListener(this);
+            peakList.removePeakStatusChangeListener(this);
         }
     }
 
@@ -2339,6 +2466,11 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         }
     }
 
+    List<String> filterActiveRows(List<String> rows) {
+        Collection<String> activeRows = getActiveRows();
+        return rows.stream().filter(s -> activeRows.contains(s)).toList();
+    }
+
 
     public void genWin(String arrangeName) {
         if (runAbout.isActive()) {
@@ -2347,7 +2479,8 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             if (arrangement == null) {
                 return;
             }
-            List<String> rows = arrangement.getRows();
+            SpinSystem activeSpinSystem = currentSpinSystem;
+            List<String> rows = filterActiveRows(arrangement.getRows());
             List<RunAboutDim> cols = arrangement.getColumnArrangement();
             int nCharts = rows.size() * cols.size();
             controller.setNCharts(nCharts);
@@ -2378,38 +2511,50 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                     String dir = col.getDir();
                     List<String> widthTypes = col.getWidths();
 
-                    Optional<PeakList> peakListOptional = runAbout.getPeakListForCell(row, dir);
+                    List<PeakList> peakListsForCell = runAbout.getPeakListForCell(row, dir);
                     rowMap.put(iChart, row);
                     final int jChart = iChart;
-                    peakListOptional.ifPresent(peakList -> {
+                    Map<Dataset, PeakList> datasetMap = new HashMap<>();
+                    List<Dataset> datasets = new ArrayList<>();
+                    List<PeakList> peakLists = new ArrayList<>();
+                    peakListsForCell.forEach(peakList -> {
                         String datasetName = peakList.getDatasetName();
                         Dataset dataset = Dataset.getDataset(datasetName);
                         if (dataset != null) {
+                            datasetMap.put(dataset, peakList);
+                            datasets.add(dataset);
+                            peakLists.add(peakList);
                             String typeName = peakList.getExperimentType();
                             chartTypes.put(chart, typeName);
                             dataset.setTitle(typeName);
-                            String dName = dataset.getName();
-                            List<String> datasets = Collections.singletonList(dName);
-                            PolyChartManager.getInstance().setActiveChart(chart);
-                            chart.updateDatasetsByNames(datasets);
-                            List<String> dimNames = col.getDims();
-                            DatasetAttributes dataAttr = chart.getDatasetAttributes().get(0);
-                            int[] iDims = runAbout.getIDims(dataset, peakList, typeName, dimNames);
-                            var sDims = runAbout.getPeakListDims(peakList, dataset, iDims);
-                            widths[jChart] = getDimWidth(peakList, dataset, dimNames, iDims, widthTypes, row);
-                            dataAttr.setDims(iDims);
-                            List<String> peakLists = Collections.singletonList(peakList.getName());
-                            chart.updatePeakListsByName(peakLists);
-                            updateChartPeakMenu(chart);
-                            winPatterns.put(chart, sDims.stream().map(SpectralDim::getPattern).toList());
                         }
                     });
+                    PolyChartManager.getInstance().setActiveChart(chart);
+                    chart.updateDatasets(datasets);
+                    chart.updatePeakLists(peakLists);
+
+                    List<String> dimNames = col.getDims();
+                    for (DatasetAttributes datasetAttributes : chart.getDatasetAttributes()) {
+                        Dataset dataset = datasetAttributes.getDataset();
+                        PeakList peakList = datasetMap.get(dataset);
+                        String typeName = peakList.getExperimentType();
+                        int[] iDims = runAbout.getIDims(dataset, peakList, typeName, dimNames);
+                        var sDims = runAbout.getPeakListDims(peakList, dataset, iDims);
+                        widths[jChart] = getDimWidth(peakList, dataset, dimNames, iDims, widthTypes, row);
+                        datasetAttributes.setDims(iDims);
+                        winPatterns.put(chart, sDims.stream().map(SpectralDim::getPattern).toList());
+                    }
+
+                    updateChartPeakMenu(chart);
                     iChart++;
                 }
             }
             controller.setChartDisable(false);
 
-            if (currentPeak != null) {
+            if (activeSpinSystem != null) {
+                currentSpinSystem = activeSpinSystem;
+                gotoSpinSystems();
+            } else if (currentPeak != null) {
                 drawWins(Collections.singletonList(currentPeak));
             } else {
                 firstPeak(null);
@@ -2460,7 +2605,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     }
 
     void updatePeakPattern(Peak peak, SpectralDim sDim, String pattern) {
-        if (pattern.endsWith("-")) {
+        if (pattern.endsWith("-") || pattern.endsWith("+")) {
             pattern = pattern.substring(0, pattern.length() - 1);
         }
         peak.getPeakDim(sDim.getIndex()).setUser(pattern);
@@ -2516,17 +2661,16 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
             chart.clearAnnotations();
             if (peak != null && !chart.getDatasetAttributes().isEmpty()) {
                 refreshChart(chart, iChart, peak, false);
-                PeakList currentList = null;
-                if (!chart.getPeakListAttributes().isEmpty()) {
-                    PeakListAttributes peakAttr = chart.getPeakListAttributes().get(0);
+                for (PeakListAttributes peakAttr : chart.getPeakListAttributes()) {
                     peakAttr.setLabelType(PeakDisplayParameters.LabelTypes.Cluster);
-                    currentList = peakAttr.getPeakList();
-                }
-                if (winPatterns.containsKey(chart)) {
-                    drawPeakTypeAnnotations(chart, spinSystem, iCol);
-                }
-                if (currentList != null) {
-                    drawAnno(chart, currentList, spinSystem);
+                    PeakList currentList = peakAttr.getPeakList();
+
+                    if (winPatterns.containsKey(chart)) {
+                        drawPeakTypeAnnotations(chart, spinSystem, iCol);
+                    }
+                    if (currentList != null) {
+                        drawAnno(chart, currentList, spinSystem);
+                    }
                 }
                 chart.refresh();
             }
@@ -2673,27 +2817,45 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
     }
 
     void alignCenters() {
-        List<String> dimNames = new ArrayList<>();
-        for (var sDim : refListObj.get().getSpectralDims()) {
-            if (sDim.getPattern().equalsIgnoreCase("i.h") || sDim.getPattern().equalsIgnoreCase("i.n")) {
-                dimNames.add(sDim.getDimName());
+        if ((runAbout.spinSystemCount() == 0) || GUIUtils.affirm("Align Peaks, Warning this will unlink spin systems!!")) {
+            List<String> dimNames = new ArrayList<>();
+            for (var sDim : refListObj.get().getSpectralDims()) {
+                if (sDim.getPattern().equalsIgnoreCase("i.h") || sDim.getPattern().equalsIgnoreCase("i.n")) {
+                    dimNames.add(sDim.getDimName());
+                }
             }
-        }
-        if (dimNames.size() != 2) {
-            GUIUtils.warn("Alignment", "Can't find H and N dims");
-        } else {
-            List<PeakList> movingLists = runAbout.getPeakLists();
-            PeakListAlign.alignCenters(refListObj.get(), dimNames, movingLists);
+            if (dimNames.size() != 2) {
+                GUIUtils.warn("Alignment", "Can't find H and N dims");
+            } else {
+                List<PeakList> movingLists = runAbout.getPeakLists();
+                PeakListAlign.alignCenters(refListObj.get(), dimNames, movingLists);
+            }
         }
     }
 
     void peakDeleteAction(PeakDeleteEvent event) {
+        deletePeaks(event.getPeaks());
+    }
+
+    void deletePeaks(Collection<Peak> peaks1) {
         var modifiedSpinSystems = new HashSet<SpinSystem>();
-        for (Peak peak : event.getPeaks()) {
-            runAbout.getSpinSystems().findSpinSystem(peak).ifPresent(spinSys -> {
-                spinSys.removePeak(peak);
-                modifiedSpinSystems.add(spinSys);
-            });
+        List<Peak> peaks = new ArrayList<>();
+        peaks.addAll(peaks1);
+        System.out.println("dele " + peaks);
+        for (int i=0;i<peaks.size();i++) {
+            Peak peak = peaks.get(i);
+            var spinSysOpt = runAbout.getSpinSystems().findSpinSystem(peak);
+            if (spinSysOpt.isPresent()) {
+                var spinSys = spinSysOpt.get();
+                boolean refListPeak = peak.getPeakList() == refListObj.get();
+
+                if (refListPeak && GUIUtils.affirm("Reference Peak - Remove whole spin system")) {
+                    spinSys.delete();
+                } else {
+                    spinSys.removePeak(peak);
+                    modifiedSpinSystems.add(spinSys);
+                }
+            }
         }
         for (var spinSys : modifiedSpinSystems) {
             if (spinSys.userFieldsSet()) {
@@ -2703,6 +2865,7 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
                 }
             }
         }
+        gotoSpinSystems();
     }
 
     private void pickedPeakAction(Peak peak) {
@@ -2742,6 +2905,27 @@ public class RunAboutGUI implements PeakListener, ControllerTool {
         var spinSys = currentSpinSystem;
         spinSys.split();
         controller.draw();
+    }
+
+    void addSpinSystem() {
+        Peak currentPeak = getPeak();
+        if (RunAboutGUI.this.useSpinSystem) {
+            GUIUtils.warn("Add Spin System Error", "Must be in peak list (not spinsystems) mode");
+            return;
+        }
+        if (currentPeak == null) {
+            GUIUtils.warn("Add Spin System Error", "No current peak");
+            return;
+        }
+        if (currentPeak.getPeakList() != runAbout.getRefList()) {
+            GUIUtils.warn("Add Spin System Error", "Peak must be in reference list (" + runAbout.getRefList().getName() + ")");
+            return;
+        }
+        if (runAbout.getSpinSystems().findSpinSystemForRoot(currentPeak).isPresent()) {
+            GUIUtils.warn("Add Spin System Error", "Peak already in spin system");
+            return;
+        }
+        runAbout.getSpinSystems().createSpinSystem(currentPeak);
     }
 
     void moveToThisCluster() {

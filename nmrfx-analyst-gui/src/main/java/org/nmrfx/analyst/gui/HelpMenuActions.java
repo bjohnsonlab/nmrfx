@@ -20,8 +20,11 @@ public class HelpMenuActions extends MenuActions {
         MenuItem docsMenuItem = new MenuItem("Online Documentation");
         docsMenuItem.setOnAction(this::showDocAction);
 
+        MenuItem tutorialsMenuItem = new MenuItem("Video Tutorials");
+        tutorialsMenuItem.setOnAction(this::showTutorialsAction);
+
         MenuItem versionMenuItem = new MenuItem("Check Version");
-        versionMenuItem.setOnAction(this::showVersionAction);
+        versionMenuItem.setOnAction(e -> VersionManager.checkVersionWithConveyor(""));
 
         MenuItem mailingListItem = new MenuItem("Mailing List Site");
         mailingListItem.setOnAction(this::showMailingListAction);
@@ -32,7 +35,11 @@ public class HelpMenuActions extends MenuActions {
         MenuItem openSourceItem = new MenuItem("Open Source Libraries");
         openSourceItem.setOnAction(this::showOpenSourceAction);
 
-        menu.getItems().addAll(docsMenuItem, webSiteMenuItem, mailingListItem, versionMenuItem, refMenuItem, openSourceItem);
+        MenuItem slackChannelItem = new MenuItem("Join Slack Channel");
+        slackChannelItem.setOnAction(this::joinSlackChannelAction);
+
+        menu.getItems().addAll(slackChannelItem, docsMenuItem, tutorialsMenuItem, webSiteMenuItem, mailingListItem, versionMenuItem,
+                refMenuItem, openSourceItem);
     }
 
     private void showWebSiteAction(ActionEvent event) {
@@ -40,11 +47,17 @@ public class HelpMenuActions extends MenuActions {
     }
 
     private void showPublicationAction() {
-        app.getHostServices().showDocument("http://link.springer.com/article/10.1007/s10858-016-0049-6");
+        app.getHostServices().showDocument("https://rdcu.be/eVnKQ");
     }
+
     private void showDocAction(ActionEvent event) {
         app.getHostServices().showDocument("http://docs.nmrfx.org");
     }
+
+    private void showTutorialsAction(ActionEvent event) {
+        app.getHostServices().showDocument("https://nmrfx.org/tutorials/analyst");
+    }
+
 
     private void showVersionAction(ActionEvent event) {
         String onlineVersion = WebConnect.getVersion();
@@ -71,4 +84,10 @@ public class HelpMenuActions extends MenuActions {
     private void showOpenSourceAction(ActionEvent event) {
         app.getHostServices().showDocument("https://nmrfx.org/downloads/oss/dependencies.html");
     }
+
+    private void joinSlackChannelAction(ActionEvent event) {
+        String url = "https://join.slack.com/t/nmrfx/shared_invite/zt-42tyhwuo4-0Rp2vZezUL_HEPR9fxGJyA";
+        AnalystApp.getAnalystApp().getHostServices().showDocument(url);
+    }
+
 }

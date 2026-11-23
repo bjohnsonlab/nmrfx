@@ -23,9 +23,11 @@
  */
 package org.nmrfx.analyst.gui.peaks;
 
+import atlantafx.base.theme.Styles;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.*;
@@ -120,7 +122,7 @@ public class PeakTableController implements PeakMenuTarget, PeakListener, Initia
         toolBar.getItems().add(peakListMenuButton);
         updatePeakListMenu();
         peakMenuBar = new PeakMenuBar(this);
-        peakMenuBar.initMenuBar(toolBar, false);
+        peakMenuBar.initMenuBar(toolBar, false, tableView);
         GUIProject.getActive().addPeakListSubscription(this::updatePeakListMenu);
         PluginLoader.getInstance().registerPluginsOnEntryPoint(EntryPoint.PEAK_MENU, this);
     }
@@ -234,6 +236,7 @@ public class PeakTableController implements PeakMenuTarget, PeakListener, Initia
 
     void initTable() {
         tableView.setEditable(true);
+        tableView.getStyleClass().add(Styles.DENSE);
         tableView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         updateColumns(0);
         tableView.setOnMouseClicked(e -> {
@@ -376,8 +379,8 @@ public class PeakTableController implements PeakMenuTarget, PeakListener, Initia
                 Multiplet multiplet = peak.getPeakDim(0).getMultiplet();
                 String couplingString = multiplet.getCouplingsAsSimpleString();
                 double normVal = 0.0;
-                if (peak.peakList.scale > 0.0) {
-                    normVal = multiplet.getVolume() / peak.peakList.scale;
+                if (peak.peakList.getScale() > 0.0) {
+                    normVal = multiplet.getVolume() / peak.peakList.getScale();
                 }
                 String label = String.format("%.2f", normVal) + " " + multiplet.getMultiplicity() + " " + couplingString;
 
@@ -393,6 +396,7 @@ public class PeakTableController implements PeakMenuTarget, PeakListener, Initia
     public void setPeakList(PeakList peakList) {
         if (this.peakList != null) {
             this.peakList.removePeakChangeListener(this);
+            this.peakList.removePeakStatusChangeListener(this);
         }
         this.peakList = peakList;
         if (tableView != null) {
@@ -401,10 +405,13 @@ public class PeakTableController implements PeakMenuTarget, PeakListener, Initia
                 stage.setTitle("Peaks: ");
             } else {
                 ObservableList<Peak> peaks = FXCollections.observableList(peakList.peaks());
+                SortedList<Peak> sorted = new SortedList<>(peaks);
+                sorted.comparatorProperty().bind(tableView.comparatorProperty());
                 updateColumns(peakList.getNDim());
-                tableView.setItems(peaks);
+                tableView.setItems(sorted);
                 stage.setTitle("Peaks: " + peakList.getName());
                 peakList.registerPeakChangeListener(this);
+                peakList.registerPeakStatusChangeListener(this);
             }
         }
 

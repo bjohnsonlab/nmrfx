@@ -59,6 +59,8 @@ public class PreferencesController implements Initializable, StageBasedControlle
     private static IntegerProperty tickFontSizeProp = null;
     private static IntegerProperty labelFontSizeProp = null;
     private static IntegerProperty peakFontSizeProp = null;
+    private static BooleanProperty displayTitlesProp = null;
+    private static BooleanProperty displayPlanesProp = null;
     private static BooleanProperty fitPeakShapeProp = null;
     private static BooleanProperty constrainPeakShapeProp = null;
     private static DoubleProperty peakShapeDirectFactorProp = null;
@@ -133,6 +135,20 @@ public class PreferencesController implements Initializable, StageBasedControlle
                     peakFontSizeProp.setValue((Integer) c);
                 },
                 getPeakFontSize(), 1, 32, "Spectra", "PeakFontSize", "Font size for peak box labels");
+
+        BooleanOperationItem displayTitlesItem = new BooleanOperationItem(prefSheet,
+                (a, b, c) -> {
+                    displayTitlesProp.setValue((Boolean) c);
+                    setBoolean("DISPLAY_TITLES", (Boolean) c);
+                },
+                getDisplayTitles(), "Spectra", "Display Titles", "Display dataset titles on spectra");
+
+        BooleanOperationItem displayPlanesItem = new BooleanOperationItem(prefSheet,
+                (a, b, c) -> {
+                    displayPlanesProp.setValue((Boolean) c);
+                    setBoolean("PLANES_POS", (Boolean) c);
+                },
+                getDisplayPlanes(), "Spectra", "Display Plane Position", "Display plane position on spectra");
 
         BooleanOperationItem useImmediateModeItem = new BooleanOperationItem(prefSheet,
                 (a, b, c) -> {
@@ -251,7 +267,7 @@ public class PreferencesController implements Initializable, StageBasedControlle
 
         prefSheet.getItems().addAll(nestaFileItem, locationTypeItem, locationFileItem,
                 nProcessesItem, ticFontSizeItem, labelFontSizeItem, peakFontSizeItem, useImmediateModeItem, useNvJMouseItem,
-                autoAddPeaksItem,
+                autoAddPeaksItem, displayTitlesItem, displayPlanesItem,
                 fitPeakShapeItem, constrainPeakShapeItem, peakShapeDirectItem, peakShapeInirectItem, rnaSSModelItem,
                 projectSaveItem, projectSaveIntervalItem,
                 autoProcessDataItem, useFIDParApodizationItem, useFIDParPhasesItem, doAutoPhaseItem, doAutoPhase1Item,
@@ -447,9 +463,11 @@ public class PreferencesController implements Initializable, StageBasedControlle
         Map<String, Long> datasetMap = new HashMap<>();
         for (String recentDatasetEntry : recentDatasets) {
             String[] entry = recentDatasetEntry.split(";");
-            File file = new File(entry[0]);
-            if (file.exists()) {
-                datasetMap.put(entry[0], Long.valueOf(entry[1]));
+            if (entry.length == 2) {
+                File file = new File(entry[0]);
+                if (file.exists()) {
+                    datasetMap.put(entry[0], Long.valueOf(entry[1]));
+                }
             }
         }
         datasetMap.put(fileName, System.currentTimeMillis());
@@ -533,6 +551,15 @@ public class PreferencesController implements Initializable, StageBasedControlle
     public static Integer getPeakFontSize() {
         peakFontSizeProp = getInteger(peakFontSizeProp, "PEAK_FONT_SIZE", 12);
         return peakFontSizeProp.getValue();
+    }
+
+    public static Boolean getDisplayTitles() {
+        displayTitlesProp = getBoolean(displayTitlesProp, "DISPLAY_TITLES", true);
+        return displayTitlesProp.getValue();
+    }
+    public static Boolean getDisplayPlanes() {
+        displayPlanesProp = getBoolean(displayPlanesProp, "PLANES_POS", true);
+        return displayPlanesProp.getValue();
     }
 
     public static Boolean getUseImmediateMode() {

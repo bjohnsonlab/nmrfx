@@ -42,10 +42,8 @@ public class Analyzer {
     boolean analyzed = false;
 
     private double trimRatio = 2.0;
-    boolean scaleToLargest = true;
-    int nWin = 32;
-    double maxRatio = 20.0;
-    double sdRatio = 30.0;
+
+    ThresholdPars thresholdPars = new ThresholdPars(true, 20.0, 30.0, 32);
 
     int regionWindow = 20;
     double regionRatio = 50.0;
@@ -59,6 +57,9 @@ public class Analyzer {
     Optional<Double> manThreshold = Optional.empty();
     Solvents solvents;
 
+    public record ThresholdPars(boolean scaleToLargest, double maxRatio, double sdRatio, int nWin) {
+
+    }
     public Analyzer(Dataset dataset) {
         this.dataset = dataset;
         solvents = new Solvents();
@@ -122,11 +123,14 @@ public class Analyzer {
         } else {
             calculateThreshold();
         }
-
     }
 
     public void calculateThreshold() {
-        threshold = PeakPicker.calculateThreshold(dataset, scaleToLargest, nWin, maxRatio, sdRatio);
+        threshold = PeakPicker.calculateThreshold(dataset, thresholdPars);
+    }
+
+    public void calculateThreshold(ThresholdPars thresholdPars) {
+        threshold = PeakPicker.calculateThreshold(dataset, thresholdPars);
     }
 
     public PeakList peakPick() {
@@ -620,7 +624,7 @@ public class Analyzer {
         if (scale < 1.0e-6) {
             scale = 1.0;
         }
-        peakList.scale = scale;
+        peakList.setScale(scale);
 
     }
 
@@ -1022,7 +1026,7 @@ public class Analyzer {
             }
             Multiplet multiplet = peak.getPeakDim(0).getMultiplet();
             System.out.println(multiplet.getPeakDim().getPeak().getName() + " "
-                    + multiplet.getPeakDim().getChemShift() + " " + multiplet.getCouplingsAsString() + " " + Multiplets.getCouplingPattern(multiplet) + " " + multiplet.getVolume() / peakList.scale);
+                    + multiplet.getPeakDim().getChemShift() + " " + multiplet.getCouplingsAsString() + " " + Multiplets.getCouplingPattern(multiplet) + " " + multiplet.getVolume() / peakList.getScale());
 
         }
     }
@@ -1051,7 +1055,7 @@ public class Analyzer {
         } else if (aliphaticValues.size() > 1) {
             norm = calculateNormalization(aliphaticValues);
         }
-        peakList.scale = norm;
+        peakList.setScale(norm);
     }
 
     public double calculateNormalization(List<Double> values) {

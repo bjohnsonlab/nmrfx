@@ -434,7 +434,14 @@ public class PeakFitter {
             } else {
                 guesses[0] = guessList.get(0);
                 lower[0] = -0.2;
+                if (guesses[0] < (lower[0] + 0.1)) {
+                    lower[0] = guesses[0] - 0.2;
+                }
                 upper[0] = 1.3;
+                if (guesses[0] > (upper[0] - 0.1)) {
+                    upper[0] = guesses[0] + 0.2;
+                }
+
             }
         }
 
@@ -519,8 +526,10 @@ public class PeakFitter {
                     peakFit.optimizeCMAES(nSteps);
                 } catch (TooManyEvaluationsException tmE) {
                     log.warn(tmE.getMessage(), tmE);
+                    return Double.MAX_VALUE;
                 } catch (Exception ex) {
                     log.error(ex.getMessage(), ex);
+                    return Double.MAX_VALUE;
                 }
                 long duration = System.currentTimeMillis() - startTime;
                 rms = peakFit.getBestValue();
@@ -592,8 +601,18 @@ public class PeakFitter {
                 }
                 double amp = signal.getAmplitude();
                 double volume = nComp * amp * sigWidthPPM * (Math.PI / 2.0) / 1.05;
+                Coupling coupling = multiplet.getCoupling();
                 multiplet.getOrigin().setVolume1((float) volume);
-                multiplet.set(centerPPM, couplings, amp, sin2Thetas);
+                if (coupling instanceof CouplingPattern couplingPattern) {
+                    int[] blocks = couplingPattern.getBlocks();
+                    int[] indices = couplingPattern.getIndices();
+                    multiplet.set(centerPPM, couplings, amp, sin2Thetas, blocks, indices);
+                    for (int i = 0; i < blocks.length; i++) {
+                        couplingPattern.updateCouplings(i);
+                    }
+                } else {
+                    multiplet.set(centerPPM, couplings, amp, sin2Thetas);
+                }
                 peaks[iPeak].peakDims[0].setLineWidthValue((float) sigWidthPPM);
                 peaks[iPeak].peakDims[0].setBoundsValue((float) sigWidthPPM * 3);
             }

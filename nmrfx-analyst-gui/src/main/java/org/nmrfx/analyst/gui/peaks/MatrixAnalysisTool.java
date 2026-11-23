@@ -44,6 +44,7 @@ import org.nmrfx.processor.tools.LigandScannerInfo;
 import org.nmrfx.processor.tools.MatrixAnalyzer;
 import org.nmrfx.structure.tools.MCSAnalysis;
 import org.nmrfx.structure.tools.MCSAnalysis.Hit;
+import org.nmrfx.utils.GUIUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -226,12 +227,9 @@ public class MatrixAnalysisTool {
         }
         double threshold;
         if (chart.is1D()) {
-            boolean scaleToLargest = true;
-            int nWin = 32;
-            double maxRatio = 20.0;
-            double sdRatio = 30.0;
             Dataset dataset = chart.getDatasetAttributes().getFirst().getDataset();
-            threshold = PeakPicker.calculateThreshold(dataset, scaleToLargest, nWin, maxRatio, sdRatio);
+            Analyzer.ThresholdPars thresholdPars = new Analyzer.ThresholdPars(true, 20.0, 30.0, 32);
+            threshold = PeakPicker.calculateThreshold(dataset, thresholdPars);
             Analyzer analyzer = new Analyzer(chart.getDatasetAttributes().getFirst().getDataset());
             analyzer.calculateThreshold();
         } else {
@@ -374,6 +372,8 @@ public class MatrixAnalysisTool {
             bucketChoice.disableProperty().bind(tableModeCheckBox.selectedProperty());
             borderPane.setCenter(grid);
             stageScene.setRoot(borderPane);
+            GUIUtils.applyTheme(stageScene);
+
 
             stage.setScene(stageScene);
 

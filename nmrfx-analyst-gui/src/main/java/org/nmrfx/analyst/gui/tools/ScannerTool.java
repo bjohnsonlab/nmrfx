@@ -17,31 +17,30 @@
  */
 package org.nmrfx.analyst.gui.tools;
 
-import de.jensd.fx.glyphs.GlyphsDude;
-import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
+import atlantafx.base.theme.Styles;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.geometry.Side;
 import javafx.scene.control.*;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.apache.commons.math3.linear.ArrayRealVector;
 import org.apache.commons.math3.linear.RealVector;
-import org.nmrfx.analyst.gui.AnalystApp;
 import org.nmrfx.analyst.gui.TablePlotGUI;
 import org.nmrfx.analyst.gui.peaks.MatrixAnalysisTool;
 import org.nmrfx.datasets.DatasetBase;
 import org.nmrfx.datasets.DatasetRegion;
+import org.nmrfx.peaks.Peak;
 import org.nmrfx.processor.datasets.Dataset;
 import org.nmrfx.processor.datasets.Measure;
 import org.nmrfx.processor.datasets.Measure.MeasureTypes;
 import org.nmrfx.processor.datasets.Measure.OffsetTypes;
-import org.nmrfx.processor.gui.ChartProcessor;
-import org.nmrfx.processor.gui.ControllerTool;
-import org.nmrfx.processor.gui.FXMLController;
-import org.nmrfx.processor.gui.PolyChart;
+import org.nmrfx.processor.datasets.peaks.*;
+import org.nmrfx.processor.gui.*;
 import org.nmrfx.processor.gui.controls.FileTableItem;
+import org.nmrfx.processor.gui.spectra.DatasetAttributes;
+import org.nmrfx.processor.gui.spectra.PeakListAttributes;
 import org.nmrfx.processor.gui.utils.FileUtils;
 import org.nmrfx.utils.GUIUtils;
 import org.slf4j.Logger;
@@ -57,6 +56,8 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.nmrfx.processor.datasets.peaks.PeakListTools.quantifyPeaks;
+
 /**
  * ScannerTool class
  *
@@ -65,6 +66,7 @@ import java.util.regex.Pattern;
 public class ScannerTool implements ControllerTool {
     private static final Logger log = LoggerFactory.getLogger(ScannerTool.class);
     private static final String BIN_MEASURE_NAME = "binValues";
+
     public enum TableSelectionMode {
         ALL,
         HIGHLIGHT,
@@ -75,6 +77,7 @@ public class ScannerTool implements ControllerTool {
 
     ToolBar scannerBar;
     private TableView<FileTableItem> tableView;
+    TabPane tableTabPane;
     Consumer<ScannerTool> closeAction;
     double splitPanePosition = 0.8;
 
@@ -82,6 +85,7 @@ public class ScannerTool implements ControllerTool {
     PolyChart chart;
     Stage stage;
     ScanTable scanTable;
+    CompoundTable compoundTable = null;
     ToggleGroup measureTypeGroup = new ToggleGroup();
     ToggleGroup offsetTypeGroup = new ToggleGroup();
 
@@ -90,46 +94,60 @@ public class ScannerTool implements ControllerTool {
     TablePlotGUI plotGUI = null;
     TablePlotGUI diffusionGUI = null;
     MinerController miner;
-    ChoiceBox<TableSelectionMode> tableSelectionChoice = new ChoiceBox<>();
     TableMath tableMath = null;
     static final Pattern WPAT = Pattern.compile("([^:]+):([0-9.\\-]+)_([0-9.\\-]+)_([0-9.\\-]+)_([0-9.\\-]+)(_[VMmE]W)$");
     static final Pattern RPAT = Pattern.compile("([^:]+):([0-9.\\-]+)_([0-9.\\-]+)(_[VMmE][NR])?$");
     static final Pattern[] PATS = {WPAT, RPAT};
+    ScannerLoader scannerLoader;
 
     public ScannerTool(FXMLController controller) {
         this.controller = controller;
         chart = controller.getActiveChart();
     }
 
-    public void initialize(BorderPane borderPane) {
-        this.borderPane = borderPane;
+    public void initialize(TabPane tabPane) {
+        this.borderPane = new BorderPane();
         scannerBar = new ToolBar();
         tableView = new TableView<>();
+        tableTabPane = tabPane;
+        tableTabPane.setSide(Side.LEFT);
+        Tab tableTab = new Tab("Datasets");
+        tableTab.setClosable(false);
+        tableTab.setContent(borderPane);
         borderPane.setCenter(tableView);
-        Button closeButton = GlyphsDude.createIconButton(FontAwesomeIcon.MINUS_CIRCLE, "Close", AnalystApp.ICON_SIZE_STR, AnalystApp.REG_FONT_SIZE_STR, ContentDisplay.LEFT);
+        tableTabPane.getTabs().add(tableTab);
+        tableView.getStyleClass().addAll(Styles.DENSE);
+        Button closeButton = GUIUtils.closeButton(ContentDisplay.LEFT);
         closeButton.setOnAction(e -> controller.hideScannerMenus());
+
         scannerBar.getItems().add(closeButton);
         scannerBar.getItems().add(makeFileMenu());
         scannerBar.getItems().add(makeProcessMenu());
         scannerBar.getItems().add(makeRegionMenu());
+        scannerBar.getItems().add(makePeakMenu());
         scannerBar.getItems().add(makeMatrixAnalysisMenu());
         scannerBar.getItems().add(makeToolMenu());
         miner = new MinerController(this);
-        Button reloadButton = new Button("Reload");
-        reloadButton.setOnAction(e -> loadFromDataset());
+
+
         scanTable = new ScanTable(this, tableView);
-        tableSelectionChoice.getItems().addAll(TableSelectionMode.values());
-        tableSelectionChoice.setValue(TableSelectionMode.HIGHLIGHT);
-        tableSelectionChoice.valueProperty().addListener(e -> scanTable.selectionChanged());
-        VBox vBox = new VBox();
-        Label label = new Label("Sel. Mode:");
-        vBox.getChildren().addAll(reloadButton, label, tableSelectionChoice);
-        borderPane.setLeft(vBox);
+        scannerLoader = new ScannerLoader(scanTable);
+
         loadFromDataset();
     }
 
-    public TableSelectionMode tableSelectionMode() {
-        return tableSelectionChoice.getValue();
+    public void showCompoundTable() {
+        if (compoundTable == null) {
+            compoundTable = new CompoundTable(this, tableTabPane);
+            double height = controller.getStage().getHeight();
+            double currentSpace = height * (1.0 - getSplitPanePosition());
+            double minSize = 200;
+            if (currentSpace < minSize) {
+                double f = 1.0 - (minSize / height);
+                controller.setSplitPaneDivider(f);
+            }
+        }
+        compoundTable.showCompoundTab();
     }
 
     public void showMenus() {
@@ -149,8 +167,8 @@ public class ScannerTool implements ControllerTool {
         closeAction.accept(this);
     }
 
-    public BorderPane getBox() {
-        return borderPane;
+    public TabPane getBox() {
+        return tableTabPane;
     }
 
     public void setSplitPanePosition(double value) {
@@ -160,6 +178,7 @@ public class ScannerTool implements ControllerTool {
     public double getSplitPanePosition() {
         return splitPanePosition;
     }
+
 
     private MenuButton makeFileMenu() {
         MenuButton menu = new MenuButton("File");
@@ -193,6 +212,16 @@ public class ScannerTool implements ControllerTool {
         menu.getItems().addAll(loadRowFIDItem, processAndCombineItem,
                 processItem, combineItem);
         return menu;
+    }
+
+    private MenuButton makePeakMenu() {
+        MenuButton menu = new MenuButton("Peak Fit");
+        MenuItem addPeakFitMenuItem = new MenuItem("Fit Peak Decay");
+        addPeakFitMenuItem.setOnAction(e -> fitPeakDecay());
+        menu.getItems().addAll(addPeakFitMenuItem);
+
+        return menu;
+
     }
 
     private MenuButton makeRegionMenu() {
@@ -272,28 +301,28 @@ public class ScannerTool implements ControllerTool {
 
     private void processScanDirAndCombine() {
         ChartProcessor chartProcessor = controller.getChartProcessor();
-        scanTable.processScanDir(chartProcessor, true);
+        scanTable.scannerLoader.processScanDir(chartProcessor, true, scanTable);
     }
 
     private void processScanDir() {
         ChartProcessor chartProcessor = controller.getChartProcessor();
-        scanTable.processScanDir(chartProcessor, false);
+        scanTable.scannerLoader.processScanDir(chartProcessor, false, scanTable);
     }
 
     private void combineDatasets() {
-        scanTable.combineDatasets();
+        scanTable.scannerLoader.combineDatasets(scanTable);
     }
 
     private void scanDirAction() {
-        scanTable.loadScanFiles();
+        scanTable.scannerLoader.loadScanFiles(scanTable);
     }
 
     private void loadTableAction() {
-        scanTable.loadScanTable();
+        scannerLoader.loadScanTable();
     }
 
     private void saveTableAction() {
-        scanTable.saveScanTable();
+        scannerLoader.saveScanTable(scanTable);
     }
 
     private void purgeInactive() {
@@ -302,9 +331,9 @@ public class ScannerTool implements ControllerTool {
         scanTable.getItems().setAll(tempItems);
     }
 
-    private void loadFromDataset() {
+    public void loadFromDataset() {
         chart = controller.getActiveChart();
-        scanTable.loadFromDataset();
+        scannerLoader.loadFromDataset(scanTable);
         scanTable.setChart();
     }
 
@@ -331,6 +360,10 @@ public class ScannerTool implements ControllerTool {
 
     public ScanTable getScanTable() {
         return scanTable;
+    }
+
+    public File getScanDir() {
+        return scannerLoader.getScanDir();
     }
 
     private boolean hasColumnName(String columnName) {
@@ -382,7 +415,7 @@ public class ScannerTool implements ControllerTool {
                 String datasetName = item.getDatasetName();
                 Dataset itemDataset = Dataset.getDataset(datasetName);
                 if (itemDataset == null) {
-                    File datasetFile = new File(scanTable.getScanDir(), datasetName);
+                    File datasetFile = new File(scannerLoader.getScanDir(), datasetName);
                     try {
                         itemDataset = new Dataset(datasetFile.getPath(), datasetFile.getPath(), true, false, true);
                     } catch (IOException ioE) {
@@ -425,15 +458,18 @@ public class ScannerTool implements ControllerTool {
         int extra = 1;
         Measure measure = new Measure(BIN_MEASURE_NAME, 0, ppms[0], ppms[1], wppms[0], wppms[1], extra, getOffsetType(), getMeasureType());
         measure.setName("bins");
-        List<double[]> allValues = new ArrayList<>();
+        Map<String, double[]> valueMap = new HashMap<>();
         List<FileTableItem> items = scanTable.getItems();
 
         for (FileTableItem item : items) {
             String datasetName = item.getDatasetName();
             Dataset itemDataset = Dataset.getDataset(datasetName);
+            if (valueMap.containsKey(datasetName + "_" + 1)) {
+                continue;
+            }
 
             if (itemDataset == null) {
-                File datasetFile = new File(scanTable.getScanDir(), datasetName);
+                File datasetFile = new File(scannerLoader.getScanDir(), datasetName);
                 try {
                     itemDataset = new Dataset(datasetFile.getPath(), datasetFile.getPath(), true, false, true);
                 } catch (IOException ioE) {
@@ -446,25 +482,25 @@ public class ScannerTool implements ControllerTool {
             if (values.isEmpty()) {
                 return;
             }
-            allValues.addAll(values);
-            if (allValues.size() >= items.size()) {
-                break;
+            for (int iRow = 0; iRow < values.size(); iRow++) {
+                double[] dataValues = values.get(iRow);
+                String key = datasetName + "_" + (iRow + 1);
+                valueMap.put(key, dataValues);
             }
         }
-        int iItem = 0;
         for (FileTableItem item : items) {
-            item.setObjectExtra(BIN_MEASURE_NAME, allValues.get(iItem++));
+            String key = item.getDatasetName() + "_" + item.getRow();
+            double[] values = valueMap.get(key);
+            item.setObjectExtra(BIN_MEASURE_NAME, values);
         }
     }
 
     void scoreSimilarity() {
         FileTableItem refItem = tableView.getSelectionModel().getSelectedItem();
         if (refItem != null) {
-            double[] refValues = (double[]) refItem.getObjectExtra(BIN_MEASURE_NAME);
-            if (refValues == null) {
-                measureSearchBins();
-            }
+            measureSearchBins();
             scoreSimilarity(refItem);
+            showPlot("row", "score");
         }
     }
 
@@ -814,14 +850,14 @@ public class ScannerTool implements ControllerTool {
 
     void showPlotGUI() {
         if (plotGUI == null) {
-            plotGUI = new TablePlotGUI(tableView, null);
+            plotGUI = new TablePlotGUI(tableView, null, true);
         }
         plotGUI.showPlotStage();
     }
 
     void showDiffusionGUI() {
         if (diffusionGUI == null) {
-            diffusionGUI = new TablePlotGUI(tableView, TablePlotGUI.ExtraMode.DIFFUSION);
+            diffusionGUI = new TablePlotGUI(tableView, TablePlotGUI.ExtraMode.DIFFUSION, true);
         }
         diffusionGUI.showPlotStage();
     }
@@ -855,7 +891,7 @@ public class ScannerTool implements ControllerTool {
 
     public void showPlot(String xChoice, String yChoice) {
         if (plotGUI == null) {
-            plotGUI = new TablePlotGUI(tableView, null);
+            plotGUI = new TablePlotGUI(tableView, null, false);
         }
         plotGUI.showPlotStage();
         plotGUI.setPlotType("ScatterPlot");
@@ -868,4 +904,73 @@ public class ScannerTool implements ControllerTool {
         }
         tableMath.showTableMath();
     }
+
+    void fitPeakDecay() {
+        TextInputDialog textInput = new TextInputDialog();
+        textInput.setHeaderText("New column name");
+        // Optional<String> columNameOpt = textInput.showAndWait();
+        if (chart.getPeakListAttributes().isEmpty()) {
+            return;
+        }
+        org.nmrfx.processor.gui.spectra.PeakListAttributes peakListAttr = chart.getPeakListAttributes().getFirst();
+        List<FileTableItem> items = scanTable.getItems();
+        PeakFitParameters fitPars = new PeakFitParameters();
+        fitPars.arrayedFitMode(PeakFitParameters.ARRAYED_FIT_MODE.EXP);
+        chart.fitPeakLists(fitPars, true);
+
+        for (Peak peak : peakListAttr.getPeakList().peaks()) {
+            String label = peak.getPeakDim(0).getLabel();
+            if (label.isBlank()) {
+                label = "#" + peak.getIdNum();
+            }
+            String rateColumnName = peak.getPeakList().getName() + "_" + label + "_Rate:" + peak.getIdNum();
+            String intColumnName = peak.getPeakList().getName() + "_" + label + "_Int:" + peak.getIdNum();
+            List<Double> rateValues = new ArrayList<>();
+            List<Double> intValues = new ArrayList<>();
+            for (FileTableItem item : items) {
+                DatasetAttributes datasetAttributes = item.getDatasetAttributes();
+                Dataset dataset = datasetAttributes.getDataset();
+                double[] delays = getFitValues(peakListAttr, datasetAttributes);
+                int[] fitRows = getFitRows(peakListAttr);
+                quantifyPeaks(peak.getPeakList(), dataset, "center");
+                PeakListTools.groupPeaksAndFit(peak.getPeakList(), dataset, fitRows, delays, List.of(peak), fitPars);
+                rateValues.add((double) peak.getRate());
+                intValues.add((double) peak.getIntensity());
+            }
+            setItems(rateColumnName, rateValues);
+            scanTable.addTableColumn(rateColumnName, "D");
+            setItems(intColumnName, intValues);
+            scanTable.addTableColumn(intColumnName, "D");
+        }
+        scanTable.refresh();
+    }
+
+    int[] getFitRows(PeakListAttributes peakListAttr) {
+        int nPeakDims = peakListAttr.getPeakList().getNDim();
+        DatasetAttributes dataAttr = peakListAttr.getDatasetAttributes();
+        int nDataDims = dataAttr.getDataset().getNDim();
+        int nRows = nDataDims - nPeakDims;
+        int[] dims = dataAttr.getDims();
+        int[] rows = new int[nRows];
+        for (int i = 0; i < nRows; i++) {
+            int iDim = dims[nPeakDims + i];
+            rows[i] = dataAttr.getPoint(iDim)[0];
+        }
+        return rows;
+    }
+
+    double[] getFitValues(PeakListAttributes peakListAttr, DatasetAttributes datasetAttributes) {
+        int nPeakDims = peakListAttr.getPeakList().getNDim();
+        DatasetAttributes dataAttr = peakListAttr.getDatasetAttributes();
+        int nDataDims = dataAttr.getDataset().getNDim();
+        int nRows = nDataDims - nPeakDims;
+        int[] dims = dataAttr.getDims();
+        double[] values = null;
+        if (nRows == 1) {
+            values = dataAttr.getDataset().getValues(dims[nPeakDims]);
+            log.info("values {}", values);
+        }
+        return values;
+    }
+
 }

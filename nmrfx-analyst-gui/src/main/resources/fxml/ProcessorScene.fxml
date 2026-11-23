@@ -5,21 +5,29 @@
 <?import javafx.scene.layout.*?>
 <?import org.controlsfx.control.PropertySheet?>
 <?import org.controlsfx.control.StatusBar?>
-<?import org.fxmisc.richtext.CodeArea?>
 <?import java.net.URL?>
 <?import org.nmrfx.processor.gui.utils.ModifiableAccordionScrollPane?>
 <BorderPane fx:id="mainBox" minWidth="400" styleClass="mainFxmlClass" HBox.hgrow="ALWAYS" VBox.vgrow="ALWAYS"
             xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="org.nmrfx.processor.gui.ProcessorController">
     <stylesheets>
-        <URL value="@/styles/Styles.css"/>
+        <URL value="@/styles/ProcessorStyles.css"/>
     </stylesheets>
     <top>
         <ToolBar fx:id="datasetToolBar"/>
-
     </top>
     <center>
-        <Accordion fx:id="dimAccordion" maxWidth="400"/>
+        <TabPane>
+            <Tab text="Parameters" closable="false">
+                <Accordion fx:id="paramAccordion" maxWidth="400"/>
+            </Tab>
+            <Tab text="Process" closable="false">
+                <Accordion fx:id="dimAccordion" maxWidth="400"/>
+            </Tab>
+            <Tab text="Post-Process" closable="false">
+                <Accordion fx:id="postProcessAccordion" maxWidth="400"/>
+            </Tab>
+        </TabPane>
     </center>
     <bottom>
         <VBox maxWidth="400.0">

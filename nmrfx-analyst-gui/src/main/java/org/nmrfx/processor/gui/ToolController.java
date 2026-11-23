@@ -24,6 +24,8 @@ public class ToolController implements NmrControlRightSideContent {
     @FXML
     Accordion toolAccordion;
     @FXML
+    TitledPane phaserPane;
+    @FXML
     TitledPane annoPane;
     @FXML
     TitledPane peakPickPane;
@@ -31,8 +33,8 @@ public class ToolController implements NmrControlRightSideContent {
     TitledPane libraryPane;
     PolyChart chart;
     FXMLController fxmlController;
+    PhaserController phaserController;
     AnnotationController annotationController;
-    ChemicalLibraryController libraryController;
 
     PeakPickController peakPickController;
     @FXML
@@ -42,12 +44,16 @@ public class ToolController implements NmrControlRightSideContent {
         Fxml.Builder builder = Fxml.load(ToolController.class, "ToolController.fxml");
         ToolController controller = builder.getController();
         controller.fxmlController = fxmlController;
+
+        controller.phaserController = new PhaserController();
+        controller.phaserController.setup(fxmlController, controller.phaserPane);
+
         controller.annotationController = new AnnotationController();
         controller.annotationController.setup(fxmlController, controller.annoPane);
+
         controller.peakPickController = new PeakPickController();
-        controller.libraryController = new ChemicalLibraryController();
-        controller.libraryController.setup(fxmlController, controller.libraryPane);
         controller.peakPickController.setup(fxmlController,controller.peakPickPane);
+
         controller.setChart(fxmlController.getActiveChart());
         PluginLoader.getInstance().registerPluginsOnEntryPoint(EntryPoint.RIGHT_TOOLS, controller);
 
@@ -55,6 +61,10 @@ public class ToolController implements NmrControlRightSideContent {
     }
     public PolyChart getChart() {
         return chart;
+    }
+
+    boolean isPhaserActive() {
+        return phaserPane.isExpanded();
     }
 
     private void setChart(PolyChart activeChart) {
@@ -71,8 +81,4 @@ public class ToolController implements NmrControlRightSideContent {
     public AnnotationController getAnnotationController(){
         return annotationController;
     }
-    public ChemicalLibraryController getLibraryController(){
-        return libraryController;
-    }
-
 }

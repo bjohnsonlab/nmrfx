@@ -17,6 +17,7 @@
  */
 package org.nmrfx.analyst.gui;
 
+import atlantafx.base.theme.Styles;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.ListChangeListener;
@@ -29,25 +30,19 @@ import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.paint.Color;
-import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Callback;
-import org.checkerframework.checker.units.qual.C;
 import org.nmrfx.chart.Axis;
 import org.nmrfx.chart.DataSeries;
 import org.nmrfx.chart.XYCanvasChart;
 import org.nmrfx.chart.XYChartPane;
 import org.nmrfx.peaks.PeakPath;
 import org.nmrfx.peaks.PeakPaths;
+import org.nmrfx.utils.GUIUtils;
 import org.nmrfx.utils.TableUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -100,9 +95,11 @@ public class PathPlotTool {
 
             borderPane.setTop(toolBar);
             tableView = new TableView<PeakPath>();
+            tableView.getStyleClass().addAll(Styles.DENSE);
             SplitPane sPane = new SplitPane(chartPane, tableView);
             sPane.setOrientation(Orientation.VERTICAL);
             borderPane.setCenter(sPane);
+            GUIUtils.applyTheme(stageScene);
             stage.setScene(stageScene);
             updateChart(xAxisName, yAxisName);
             initTable();
@@ -149,7 +146,6 @@ public class PathPlotTool {
 
     public void updateTable(ObservableList<PeakPath> paths) {
         tableView.getItems().setAll(paths);
-        System.out.println("items " + tableView.getItems().size());
     }
 
     void initTable() {
@@ -267,22 +263,6 @@ public class PathPlotTool {
     }
 
     public void savePathTable() {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Save Table File");
-        File file = fileChooser.showSaveDialog(null);
-        if (file != null) {
-            savePathTable(file);
-        }
+        TableUtils.saveTableToFile(tableView);
     }
-
-    private void savePathTable(File file) {
-        Charset charset = Charset.forName("US-ASCII");
-        try (BufferedWriter writer = Files.newBufferedWriter(file.toPath(), charset)) {
-            String text = TableUtils.getTableAsString(tableView, true);
-            writer.write(text);
-        } catch (IOException x) {
-            log.warn(x.getMessage(), x);
-        }
-    }
-
 }

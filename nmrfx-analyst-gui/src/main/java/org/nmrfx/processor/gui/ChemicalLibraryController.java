@@ -80,7 +80,7 @@ public class ChemicalLibraryController {
     boolean useFieldSlider = false;
 
     ChangeListener propChangeListener;
-    enum LIBRARY_MODE {
+    public enum LIBRARY_MODE {
         GISSMO,
         SEGMENTS
     }
@@ -92,6 +92,17 @@ public class ChemicalLibraryController {
         vBox = new VBox();
         vBox.setSpacing(10);
         annoPane.setContent(vBox);
+        setup();
+    }
+
+    public void setup(FXMLController fxmlController, VBox vBox) {
+        this.fxmlController = fxmlController;
+        this.chart = fxmlController.getActiveChart();
+        this.vBox = vBox;
+        setup();
+    }
+
+    private void setup() {
 
         Label label = new Label("Mode:");
         label.setPrefWidth(70);
@@ -281,10 +292,11 @@ public class ChemicalLibraryController {
         return currentSimData;
     }
 
-    SimDataVecPars defaultPars() {
+    public static SimDataVecPars defaultPars() {
         return defaultPars(null);
     }
-    SimDataVecPars defaultPars(Double sfValue) {
+
+   static SimDataVecPars defaultPars(Double sfValue) {
         String label = "1H";
         double sf = sfValue == null ? AnalystPrefs.getLibraryVectorSF() : sfValue;
         double swPPM = AnalystPrefs.getLibraryVectorSWPPM();
@@ -330,7 +342,7 @@ public class ChemicalLibraryController {
         }
     }
 
-    void loadSimData() {
+    public static void loadSimData() {
         ClassLoader cl = ClassLoader.getSystemClassLoader();
         InputStream istream = cl.getResourceAsStream("data/bmse.yaml");
         try {
@@ -351,7 +363,6 @@ public class ChemicalLibraryController {
                 }
             }
         }
-
     }
 
  //   void sliderChanged() {
@@ -392,9 +403,11 @@ public class ChemicalLibraryController {
     }
 
     void setActive(boolean state) {
-        int iRegion = spinner.getValue();
-        if (activeMatch != null) {
-            activeMatch.setActive(iRegion, state);
+        if (spinner != null) {
+            int iRegion = spinner.getValue();
+            if (activeMatch != null) {
+                activeMatch.setActive(iRegion, state);
+            }
         }
     }
 
@@ -408,7 +421,6 @@ public class ChemicalLibraryController {
         double roundShift = Math.round(shift * 100.0) / 100.0;
         ppmSlider.setMin(roundShift - range / 2);
         ppmSlider.setMax(roundShift + range / 2);
-        System.out.println(delta + " " + range + " " + roundShift + " " + shift);
         ppmSlider.setValue(shift);
     }
 
@@ -456,9 +468,7 @@ public class ChemicalLibraryController {
         if (!SimData.loaded()) {
             loadSimData();
         }
-
         return cmpdMatcher.getNames(pattern);
-
     }
 
 //    void setScale() {
@@ -578,6 +588,8 @@ public class ChemicalLibraryController {
         ppmButtons.clear();
         coupButtons.clear();
         int iRow = 0;
+        ppmSlider.setDisable(true);
+        couplingSlider.setDisable(true);
         for (int iBlock = 0;iBlock<nBlocks;iBlock++) {
             SimData.AtomBlock atomBlock = simData.atomBlock(iBlock);
             int nPPMs = atomBlock.nPPMs();
@@ -590,9 +602,6 @@ public class ChemicalLibraryController {
                 ppmRadioButton.setText(String.valueOf(atomBlock.id(iPPM)));
                 ppmRadioButton.setUserData(blockIndex);
                 gridPane.add(ppmRadioButton, 0, iRow);
-                if (iPPM== 0) {
-                    atomToggleGroup.selectToggle(ppmRadioButton);
-                }
                 SimpleDoubleProperty ppmProperty = new SimpleDoubleProperty(atomBlock.ppm(iPPM));
                 ppmProperties.add(ppmProperty);
                 ppmProperty.addListener(propChangeListener);
@@ -632,7 +641,9 @@ public class ChemicalLibraryController {
     }
 
     private void updatePPMSlider(BlockIndex atomBlockIndex) {
-        if ((atomBlockIndex != null) && (atomBlockIndex.iProp < ppmProperties.size())) {
+       if ((atomBlockIndex != null) && (atomBlockIndex.iProp < ppmProperties.size())) {
+           ppmSlider.setDisable(false);
+           couplingSlider.setDisable(false);
             for (var ppmProp : ppmProperties) {
                 ppmSlider.valueProperty().unbindBidirectional(ppmProp);
             }
@@ -756,13 +767,16 @@ public class ChemicalLibraryController {
                     var ppmProp = ppmProperties.get(blockIndex.iProp);
                     simData.atomBlock(blockIndex.block).ppm(blockIndex.index, ppmProp.doubleValue());
                 }
-                for (BlockIndex blockIndex : blockIndices) {
-                    int iBlock = atomBlockIndex.block;
-                    int iIndex = atomBlockIndex.index;
-                    int jBlock = blockIndex.block;
-                    int jIndex = blockIndex.index;
-                    if (iBlock == jBlock) {
-                        simData.atomBlock(iBlock).j(iIndex, jIndex, jProperties.get(blockIndex.iProp).doubleValue());
+                RadioButton jRadioButton = (RadioButton) jToggleGroup.getSelectedToggle();
+                if (jRadioButton != null) {
+                    for (BlockIndex blockIndex : blockIndices) {
+                        int iBlock = atomBlockIndex.block;
+                        int iIndex = atomBlockIndex.index;
+                        int jBlock = blockIndex.block;
+                        int jIndex = blockIndex.index;
+                        if (iBlock == jBlock) {
+                            simData.atomBlock(iBlock).j(iIndex, jIndex, jProperties.get(blockIndex.iProp).doubleValue());
+                        }
                     }
                 }
                 updateDataset(simData, testDataset);

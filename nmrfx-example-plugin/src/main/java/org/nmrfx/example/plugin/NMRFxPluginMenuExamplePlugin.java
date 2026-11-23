@@ -8,6 +8,7 @@ import javafx.stage.StageStyle;
 import org.nmrfx.plugin.api.EntryPoint;
 import org.nmrfx.plugin.api.NMRFxPlugin;
 import org.nmrfx.plugin.api.PluginFunction;
+import org.nmrfx.utils.GUIUtils;
 
 import java.util.Set;
 import java.util.function.Function;
@@ -34,8 +35,8 @@ public class NMRFxPluginMenuExamplePlugin implements NMRFxPlugin {
 
     private void addToPluginMenu(Object object) {
         Menu menu;
-        Function<String, String> nmrfxFunction;
-        if (object instanceof PluginFunction(Object guiObject, Function<String, String> pluginFunction)) {
+        Function<String, Object> nmrfxFunction;
+        if (object instanceof PluginFunction(Object guiObject, Function<String, Object> pluginFunction)) {
             menu = (Menu) guiObject;
             nmrfxFunction = pluginFunction;
         } else if ((object instanceof Menu)) {
@@ -66,6 +67,7 @@ public class NMRFxPluginMenuExamplePlugin implements NMRFxPlugin {
         ToolBar toolBar = new ToolBar();
         borderPane.setTop(toolBar);
         toolBar.getItems().add(button);
+        GUIUtils.applyTheme(scene);
         stage.setScene(scene);
     }
 

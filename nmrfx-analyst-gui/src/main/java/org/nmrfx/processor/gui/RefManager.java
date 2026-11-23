@@ -23,22 +23,18 @@
  */
 package org.nmrfx.processor.gui;
 
-import de.jensd.fx.glyphs.GlyphsDude;
-import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.VBox;
+import javafx.scene.layout.*;
 import javafx.util.converter.DoubleStringConverter;
 import javafx.util.converter.IntegerStringConverter;
 import org.apache.commons.collections4.iterators.PermutationIterator;
 import org.controlsfx.control.textfield.CustomTextField;
+import org.kordamp.ikonli.material2.Material2AL;
 import org.nmrfx.datasets.Nuclei;
 import org.nmrfx.processor.datasets.AcquisitionType;
 import org.nmrfx.processor.datasets.DatasetType;
@@ -47,6 +43,7 @@ import org.nmrfx.processor.datasets.vendor.NMRData;
 import org.nmrfx.processor.datasets.vendor.NMRDataUtil;
 import org.nmrfx.processor.datasets.vendor.bruker.BrukerData;
 import org.nmrfx.processor.datasets.vendor.rs2d.RS2DData;
+import org.nmrfx.utils.GUIUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +57,7 @@ public class RefManager {
 
     private static final Logger log = LoggerFactory.getLogger(RefManager.class);
     TitledPane referencePane;
+    TitledPane dimParametersPane;
     ProcessorController processorController;
     Map<DataProps, ToggleButton> toggleButtons = new HashMap<>();
     Map<String, SimpleObjectProperty> objectPropertyMap = new HashMap<>();
@@ -329,9 +327,10 @@ public class RefManager {
     static final String[] bSFNames = {"SFO1,1", "SFO1,2", "SFO1,3", "SFO1,4", "SFO1,5"};
     static final String[] bSWNames = {"SW_h,1", "SW_h,2", "SW_h,3", "SW_h,4", "SW_h,5"};
 
-    RefManager(ProcessorController processorController, TitledPane referencePane) {
+    RefManager(ProcessorController processorController, TitledPane referencePane, TitledPane dimParametersPane) {
         this.processorController = processorController;
         this.referencePane = referencePane;
+        this.dimParametersPane = dimParametersPane;
     }
 
     public static AcquisitionType getMode(NMRData nmrData, int iDim) {
@@ -538,6 +537,8 @@ public class RefManager {
     public void updateReferencePane(NMRData nmrData, int nDim) {
         VBox vBox = new VBox();
         vBox.setSpacing(4);
+        VBox dimVBox = new VBox();
+        dimVBox.setSpacing(4);
         String[] infoFields = {"Sequence", "Solvent", "Temperature", "Date"};
         for (String infoField : infoFields) {
             vBox.getChildren().add(getParDisplay(nmrData, infoField));
@@ -616,8 +617,9 @@ public class RefManager {
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
         GridPane gridPane = new GridPane();
         scrollPane.setContent(gridPane);
-        vBox.getChildren().add(scrollPane);
+        dimVBox.getChildren().add(scrollPane);
         referencePane.setContent(vBox);
+        dimParametersPane.setContent(dimVBox);
         int start = 2;
         for (int i = 0; i < nDim; i++) {
             Label label = new Label("Dim: " + String.valueOf(i + 1));
@@ -629,7 +631,7 @@ public class RefManager {
             Insets insets = new Insets(5, 5, 5, 10);
             label.setPadding(insets);
             gridPane.add(label, 1, row);
-            ToggleButton toggleButton = GlyphsDude.createIconToggleButton(FontAwesomeIcon.LOCK, "", "12", ContentDisplay.GRAPHIC_ONLY);
+            ToggleButton toggleButton = GUIUtils.toggleButton(Material2AL.LOCK,null);
             gridPane.add(toggleButton, 0, row);
             toggleButton.setSelected(dataProp.locked);
             toggleButton.setOnAction(e -> updateEditable(toggleButton, dataProp, nmrData, nDim));

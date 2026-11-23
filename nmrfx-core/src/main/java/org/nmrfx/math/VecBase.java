@@ -1,6 +1,7 @@
 package org.nmrfx.math;
 
 import org.apache.commons.math3.complex.Complex;
+import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
 import org.apache.commons.math3.util.ArithmeticUtils;
 import org.apache.commons.math3.util.FastMath;
 import org.nmrfx.datasets.DatasetLayout;
@@ -1278,7 +1279,6 @@ public class VecBase extends PySequence implements MatrixType, DatasetStorageInt
      */
     public void copy(VecBase target) {
         target.resize(size, isComplex);
-
         if (isComplex) {
             target.makeComplex();
             if (useApache) {
@@ -2035,6 +2035,21 @@ public class VecBase extends PySequence implements MatrixType, DatasetStorageInt
             sumI += getImag(i);
         }
         return new Complex(sumR, sumI);
+    }
+
+    public String toLine(String format) {
+        StringBuilder stringBuilder = new StringBuilder();
+        for (int i=0;i<size;i++) {
+            if (i > 0) {
+                stringBuilder.append(" ");
+            }
+            stringBuilder.append(String.format(format,getReal(i)));
+            if (isComplex) {
+                stringBuilder.append(" ");
+                stringBuilder.append(String.format(format,getImag(i)));
+            }
+        }
+        return stringBuilder.toString();
     }
 
     @Override
@@ -3182,6 +3197,23 @@ public class VecBase extends PySequence implements MatrixType, DatasetStorageInt
         }
 
         return new IndexValue(iMin, minValue);
+    }
+
+    public double medianPeakIntensity(int window, double threshold) {
+        DescriptiveStatistics descriptiveStatistics = new DescriptiveStatistics();
+        int nWindows = size / window;
+        for (int i = 0; i < nWindows; i++) {
+            double max = 0.0;
+            for (int j = 0; j < window; j++) {
+                double v = Math.abs(getReal(i * window + j));
+                max = Math.max(v, max);
+            }
+            if (max > threshold) {
+                descriptiveStatistics.addValue(max);
+            }
+
+        }
+        return descriptiveStatistics.getPercentile(50);
     }
 
     @Override

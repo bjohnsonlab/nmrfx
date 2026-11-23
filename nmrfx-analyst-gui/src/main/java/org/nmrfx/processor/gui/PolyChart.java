@@ -36,6 +36,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.TextAlignment;
+import javafx.util.Subscription;
 import org.codehaus.commons.nullanalysis.Nullable;
 import org.controlsfx.dialog.ExceptionDialog;
 import org.nmrfx.analyst.gui.AnalystApp;
@@ -165,6 +166,7 @@ public class PolyChart extends Region {
     private final List<InsetChart> insetCharts = new ArrayList<>();
 
     InsetChart insetChart = null;
+    private Subscription peakSub;
 
     record IntegralLabelPosition(DatasetAttributes datasetAttributes, DatasetRegion region, BoundingBox boundingBox) {
     }
@@ -355,7 +357,7 @@ public class PolyChart extends Region {
 
         axes.init(this);
         drawingLayers.setCursor(CanvasCursor.SELECTOR.getCursor());
-        GUIProject.getActive().addPeakListSubscription(this::purgeInvalidPeakListAttributes);
+        peakSub = GUIProject.getActive().addPeakListSubscription(this::purgeInvalidPeakListAttributes);
 
         keyBindings = new KeyBindings(this);
         mouseBindings = new MouseBindings(this);
@@ -389,6 +391,12 @@ public class PolyChart extends Region {
     }
 
     public void close() {
+        if (chartBuffer == this) {
+            chartBuffer = null;
+        }
+        if (peakSub != null) peakSub.unsubscribe();
+
+        drawingLayers.resizesCanvases(0, 0);
         drawingLayers.getTopPane().getChildren().removeAll(crossHairs.getAllGraphicalLines());
 
         removeHighlightRects(highlightRect);
@@ -822,7 +830,7 @@ public class PolyChart extends Region {
 
         Optional<ScanTable> scanTableOpt = getFXMLController().getScannerTable();
         if (scanTableOpt.isPresent()) {
-            updateThese = scanTableOpt.get().getSelectedDatasetAttributesList();
+            updateThese = scanTableOpt.get().getSelectedDatasetAttributesList().stream().filter(datasetAttributes -> !datasetAttributes.isSim()).toList();
             if (updateThese.isEmpty()) {
                 updateThese = datasetAttributesList;
             }
@@ -1510,6 +1518,18 @@ public class PolyChart extends Region {
         peakListAttributesList.clear();
         refresh();
     }
+    public void clearPeaks() {
+        peakListAttributesList.clear();
+        refresh();
+    }
+
+    public void clearSimDatasets() {
+        var simData = datasetAttributesList.stream().filter(d -> d.getDataset().getName().startsWith("SIM")).toList();
+        simData.forEach(d -> {
+            datasetAttributesList.remove(d);
+        });
+        peakListAttributesList.clear();
+    }
 
     public void updateDatasetsByNames(List<String> targets) {
         List<Dataset> datasets = targets.stream().map(s -> Dataset.getDataset(s)).toList();
@@ -1618,7 +1638,8 @@ public class PolyChart extends Region {
         }
         if (!newAttributes.isEmpty()) {
             AnalystApp.getFXMLControllerManager().getOrCreateActiveController().updateSpectrumStatusBarOptions(false);
-            DISDIM newDISDIM = datasetAttrs.getFirst().getDataset().getNDim() == 1 ? DISDIM.OneDX : TwoD;
+            Dataset dataset = datasetAttrs.getFirst().getDataset();
+            DISDIM newDISDIM = (dataset.getNDim() == 1) || (dataset.getNFreqDims() == 1) ? DISDIM.OneDX : TwoD;
             // If the display has switched dimensions, full the chart otherwise the axis might be much larger than the current dataset
             fullChart = fullChart || newDISDIM != disDimProp.get();
             disDimProp.set(newDISDIM);
@@ -1780,7 +1801,9 @@ public class PolyChart extends Region {
         } else {
             value = 0;
         }
-        controller.getStatusBar().updateRowSpinner(value, 1);
+        int finalValue = value;
+        getFXMLController().getAttributesController()
+                .ifPresent(attributesController -> attributesController.viewController.updateRowSpinner(finalValue, 1));
         return value;
     }
 
@@ -1795,7 +1818,7 @@ public class PolyChart extends Region {
             datasetAttributes.setDrawList(selected);
         }
         if (!selected.isEmpty()) {
-            controller.getStatusBar().updateRowSpinner(selected.get(0), 1);
+           controller.getAttributesController().ifPresent(attributesController -> attributesController.viewController.updateRowSpinner(selected.get(0), 1));
         }
     }
 
@@ -1928,7 +1951,7 @@ public class PolyChart extends Region {
         return new Insets(top, right, bottom, left);
     }
 
-    private Insets getUseBorders() {
+    public Insets getUseBorders() {
         Insets min = getMinBorders();
         double left = Math.max(min.getLeft(), minLeftBorder);
         left = Math.max(left, chartProps.getLeftBorderSize());
@@ -1960,7 +1983,8 @@ public class PolyChart extends Region {
                 double ppmRatio = dXAxis / dYAxis;
                 double ppmRatioF = fRatio1 / fRatio0;
                 double chartAspectRatio = chartProps.getAspectRatio();
-                double aspectRatio = chartAspectRatio * (ppmRatio / ppmRatioF);
+                boolean fixedAspect = chartProps.getFixedAspect();
+                double aspectRatio = fixedAspect ? chartAspectRatio : chartAspectRatio * (ppmRatio / ppmRatioF);
                 double dX = width - borders.getLeft() - adjustedRight;
                 double dY = height - (borders.getBottom() + adjustedTop);
                 double newDX = dY * aspectRatio;
@@ -2161,6 +2185,7 @@ public class PolyChart extends Region {
             gC.restore();
             highlightChart();
             getFXMLController().updateDatasetAttributeControls();
+            getFXMLController().updateViewAttributes(this);
 
         } catch (GraphicsIOException ioE) {
             log.warn(ioE.getMessage(), ioE);
@@ -2234,6 +2259,23 @@ public class PolyChart extends Region {
         return finished;
     }
 
+    Optional<DatasetAttributes> getFirst1D() {
+        List<DatasetAttributes> compatibleAttributes = new ArrayList<>(datasetAttributesList);
+        removeIncompatibleDatasetAttributes(compatibleAttributes);
+        int n1D = 0;
+        if (disDimProp.get() != DISDIM.TwoD) {
+            n1D = compatibleAttributes.stream().filter(d -> !d.isProjection() && d.getPos())
+                    .mapToInt(d -> d.getLastChunk(0) + 1).sum();
+        }
+        int i1D = 0;
+        var firstOpt = compatibleAttributes.stream()
+                .filter(d -> d.getDataset() != null)
+                .filter(d -> d.getDataset().getSizeReal(0) > 0)
+                .filter(d -> !d.isProjection())
+                .filter(d -> d.getPos()).findFirst();
+        return firstOpt;
+    }
+
     void drawDatasetsTrace(GraphicsContextInterface gC) {
         int nDatasets = datasetAttributesList.size();
         int iTitle = 0;
@@ -2264,6 +2306,7 @@ public class PolyChart extends Region {
             firstLvl = firstAttr.getLvl();
             firstOffset = firstAttr.getOffset();
             updateAxisType(false);
+            getAxes().setYAxisByLevel(firstAttr);
             if (chartProps.getRegions()) {
                 try {
                     drawRegions(firstAttr, gC);
@@ -2371,6 +2414,12 @@ public class PolyChart extends Region {
                 double yPos = getLayoutY();
                 drawTitles(gC, draw2DList, xPos, yPos);
             }
+            if (chartProps.getPlanes()) {
+                double xPos = getLayoutX();
+                double yPos = getLayoutY();
+                drawPlanePositions(gC, draw2DList, xPos, yPos);
+
+            }
             if (gC instanceof GraphicsContextProxy) {
                 if (useImmediateMode) {
                     finished = drawSpectrum.drawSpectrumImmediate(gC, draw2DList);
@@ -2405,6 +2454,34 @@ public class PolyChart extends Region {
                 gC.fillText(title, textX, textY);
                 textX += GUIUtils.getTextWidth(title, gC.getFont()) + 10;
             }
+        }
+    }
+
+    void drawPlanePositions(GraphicsContextInterface gC, ArrayList<DatasetAttributes> draw2DList, double xPos, double yPos) {
+        double fontSize = chartProps.getTicFontSize();
+        gC.setFont(Font.font(fontSize));
+        gC.setTextAlign(TextAlignment.LEFT);
+        double textX = xPos + axes.getX().getWidth() + borders.getLeft() ;
+        double textY;
+        if (fontSize > (borders.getTop() - 2)) {
+            gC.setTextBaseline(VPos.TOP);
+            textY = yPos + borders.getTop() + 2;
+        } else {
+            gC.setTextBaseline(VPos.BOTTOM);
+            textY = yPos + borders.getTop() - 2;
+        }
+        String[] labels = {"X", "Y", "Z", "A", "B", "C"};
+
+        for (int i=2;i<getAxes().count();i++) {
+            Axis axis = getAxes().get(i);
+            double lower = axis.getLowerBound();
+            String lowerStr = String.format("%.3f", lower);
+            double upper = axis.getUpperBound();
+            String upperStr = String.format("%.3f", upper);
+            String label = labels[i] + "=" + (lowerStr.equals(upperStr) ? lowerStr : lowerStr + " " + upperStr);
+            gC.setFill(draw2DList.getFirst().getPosColor());
+            textX -= GUIUtils.getTextWidth(label, gC.getFont()) + 10;
+            gC.fillText(label, textX, textY);
         }
     }
 
@@ -2916,6 +2993,7 @@ public class PolyChart extends Region {
             PeakListAttributes peakListAttr = new PeakListAttributes(this, matchData, peakList);
             peakListAttributesList.add(peakListAttr);
             peakList.registerPeakChangeListener(peakListener);
+            peakList.registerPeakStatusChangeListener(peakListener);
             return peakListAttr;
         }
 
@@ -2938,6 +3016,7 @@ public class PolyChart extends Region {
             }
             if (!found) {
                 peakAttr.getPeakList().removePeakChangeListener(peakListener);
+                peakAttr.getPeakList().removePeakStatusChangeListener(peakListener);
             }
             removeSome = !found;
         }
@@ -3345,6 +3424,7 @@ public class PolyChart extends Region {
                 PeakListAttributes peakListAttr = peakListIterator.next();
                 if (peakListAttr.getPeakList().peaks() == null) {
                     peakListAttr.getPeakList().removePeakChangeListener(peakListener);
+                    peakListAttr.getPeakList().removePeakStatusChangeListener(peakListener);
                     peakListIterator.remove();
                 }
             }
@@ -4184,10 +4264,21 @@ public class PolyChart extends Region {
                 double dispPos = axes.getX().getDisplayPosition(pivotPosition[dataDim]);
                 if ((dispPos > 1) && (dispPos < borders.getLeft() + axes.get(0).getWidth())) {
                     gC.setStroke(Color.GREEN);
-                    gC.strokeLine(dispPos - 10, borders.getTop(), dispPos, borders.getTop() + 20);
-                    gC.strokeLine(dispPos + 10, borders.getTop(), dispPos, borders.getTop() + 20);
-                    gC.strokeLine(dispPos, borders.getTop() + axes.getY().getHeight() - 20, dispPos - 10, borders.getTop() + axes.getY().getHeight());
-                    gC.strokeLine(dispPos, borders.getTop() + axes.getY().getHeight() - 20, dispPos + 10, borders.getTop() + axes.getY().getHeight());
+                    double x1 = dispPos - 10.0;
+                    double x2 = dispPos;
+                    double x3 = dispPos + 10.0;
+                    double yt1 = borders.getTop();
+                    double yt2 = borders.getTop() + 20;
+                    double yt3 = yt1;
+                    double yb1 = borders.getTop() + axes.getY().getHeight();
+                    double yb2 = borders.getTop() + axes.getY().getHeight() - 20;
+                    double yb3 = yb1;
+
+                    gC.strokeLine(x1, yt1, x2, yt2);
+                    gC.strokeLine(x3, yt3, x2, yt2);
+                    gC.strokeLine(x1, yb1, x2, yb2);
+                    gC.strokeLine(x3, yb3, x2, yb2);
+                    gC.strokeLine(x2, yt2, x2, yb2);
                 }
             }
 
@@ -4197,10 +4288,23 @@ public class PolyChart extends Region {
                 double dispPos = axes.getY().getDisplayPosition(pivotPosition[dataDim]);
                 if ((dispPos > 1) && (dispPos < borders.getTop() + axes.getY().getHeight())) {
                     gC.setStroke(Color.GREEN);
-                    gC.strokeLine(borders.getLeft(), dispPos - 10, borders.getLeft() + 20, dispPos);
-                    gC.strokeLine(borders.getLeft(), dispPos + 10, borders.getLeft() + 20, dispPos);
-                    gC.strokeLine(borders.getLeft() + axes.getX().getWidth(), dispPos + 10, borders.getLeft() + axes.getX().getWidth() - 20, dispPos);
-                    gC.strokeLine(borders.getLeft() + axes.getX().getWidth(), dispPos - 10, borders.getLeft() + axes.getX().getWidth() - 20, dispPos);
+
+                    double xl1 = borders.getLeft();
+                    double xl2 = borders.getLeft() + 20.0;
+                    double xl3 = xl1;
+                    double xr1 = borders.getLeft() + axes.getX().getWidth();
+                    double xr2 = xr1 - 20.0;
+                    double xr3 = xr1;
+                    double y1 = dispPos - 10.0;
+                    double y2 = dispPos;
+                    double y3 = dispPos + 10.0;
+
+                    gC.strokeLine(xl1, y1, xl2, y2);
+                    gC.strokeLine(xl1, y3, xl2, y2);
+                    gC.strokeLine(xl2, y2, xr2, y2);
+                    gC.strokeLine(xr1, y1, xr2, y2);
+                    gC.strokeLine(xr3, y3, xr2, y2);
+
                 }
             }
         }
@@ -4256,6 +4360,18 @@ public class PolyChart extends Region {
             }
         }
     }
+
+    public void gotoPlane(int iDim, int plane) {
+        DatasetAttributes dataAttr = getFirstDatasetAttributes().orElse(null);
+        DatasetBase dataset = getDataset();
+        if (dataAttr != null && dataset != null) {
+            double ppm1 = getAxes().getMode(iDim).indexToValue(dataAttr, iDim, plane);
+            double ppm2 = getAxes().getMode(iDim).indexToValue(dataAttr, iDim, plane);
+            getAxes().setMinMax(iDim, ppm1, ppm2);
+        }
+    }
+
+
 
     public CrossHairs getCrossHairs() {
         return crossHairs;

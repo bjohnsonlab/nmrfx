@@ -10,9 +10,10 @@ import org.controlsfx.dialog.ExceptionDialog;
 import org.nmrfx.analyst.gui.AnalystApp;
 import org.nmrfx.analyst.gui.MenuActions;
 import org.nmrfx.analyst.gui.molecule3D.MolSceneController;
+import org.nmrfx.analyst.gui.molecule3D.RNASSViewController;
 import org.nmrfx.analyst.gui.peaks.NOETableController;
+import org.nmrfx.analyst.gui.tools.ResidueLayoutTool;
 import org.nmrfx.chemistry.AtomContainer;
-import org.nmrfx.chemistry.Entity;
 import org.nmrfx.chemistry.MoleculeFactory;
 import org.nmrfx.chemistry.Polymer;
 import org.nmrfx.chemistry.constraints.MolecularConstraints;
@@ -36,11 +37,14 @@ import java.util.Optional;
 
 public class MoleculeMenuActions extends MenuActions {
     private MolSceneController molController;
+    private RNASSViewController rnassViewController;
     private SeqDisplayController seqDisplayController = null;
     private AtomController atomController;
     private RDCGUI rdcGUI = null;
     private RNAPeakGeneratorSceneController rnaPeakGenController;
     private NOETableController noeTableController;
+    private ResidueLayoutTool residueLayoutTool = null;
+
 
     public MoleculeMenuActions(AnalystApp app, Menu menu) {
         super(app, menu);
@@ -111,9 +115,14 @@ public class MoleculeMenuActions extends MenuActions {
         MenuItem sequenceMenuItem = new MenuItem("Sequence Viewer...");
         sequenceMenuItem.setOnAction(this::showSequence);
 
-        MenuItem molMenuItem = new MenuItem("Viewer...");
+        MenuItem molMenuItem = new MenuItem("Molecule Viewer...");
         molMenuItem.setOnAction(e -> showMols());
 
+        MenuItem rnaMenuItem = new MenuItem("Nucleic Acid Viewer...");
+        rnaMenuItem.setOnAction(e -> showRNA());
+
+        MenuItem residuesItem = new MenuItem("Residue Topology...");
+        residuesItem.setOnAction(e -> showResidueLayoutTool());
 
         Menu molConstraintsMenu = new Menu("Constraints");
 
@@ -129,7 +138,7 @@ public class MoleculeMenuActions extends MenuActions {
         rnaPeakGenMenuItem.setOnAction(this::showRNAPeakGenerator);
 
         menu.getItems().addAll(seqGUIMenuItem, atomsMenuItem,
-                sequenceMenuItem, molMenuItem, renumberItem, molConstraintsMenu, rnaPeakGenMenuItem);
+                sequenceMenuItem, molMenuItem, rnaMenuItem, residuesItem, renumberItem, molConstraintsMenu, rnaPeakGenMenuItem);
     }
 
     void clearExisting() {
@@ -140,7 +149,9 @@ public class MoleculeMenuActions extends MenuActions {
             }
             if (molController != null) {
                 molController.removeAll();
-                molController.clearSS();
+            }
+            if (rnassViewController != null) {
+                rnassViewController.clearSS();
             }
         }
     }
@@ -152,6 +163,18 @@ public class MoleculeMenuActions extends MenuActions {
         }
         molController.getStage().show();
         molController.getStage().toFront();
+    }
+
+    @FXML
+    public void showRNA() {
+        if (rnassViewController == null) {
+            if (molController == null) {
+                molController = MolSceneController.create();
+            }
+            rnassViewController = RNASSViewController.create(molController);
+        }
+        rnassViewController.getStage().show();
+        rnassViewController.getStage().toFront();
     }
 
 
@@ -178,6 +201,15 @@ public class MoleculeMenuActions extends MenuActions {
         rdcGUI.showRDCplot();
     }
 
+    private void showResidueLayoutTool() {
+        if (residueLayoutTool == null) {
+            residueLayoutTool = new ResidueLayoutTool();
+        }
+        residueLayoutTool.showResidues();
+    }
+
+
+
     public void updateRDC(File starFile) {
         if (rdcGUI != null) {
             rdcGUI.bmrbFile.setText(starFile.getName());
@@ -185,7 +217,7 @@ public class MoleculeMenuActions extends MenuActions {
             MolecularConstraints molConstr = MoleculeFactory.getActive().getMolecularConstraints();
             if (!molConstr.getRDCSetNames().isEmpty()) {
                 rdcGUI.setChoice.getItems().addAll(molConstr.getRDCSetNames());
-                rdcGUI.setChoice.setValue(rdcGUI.setChoice.getItems().get(0));
+                rdcGUI.setChoice.setValue(rdcGUI.setChoice.getItems().getFirst());
             }
         }
 
@@ -227,7 +259,7 @@ public class MoleculeMenuActions extends MenuActions {
         }
     }
 
-    public void writePDB()  {
+    public void writePDB() {
         FileChooser fileChooser = new FileChooser();
         File file = fileChooser.showSaveDialog(null);
         if (file != null) {
@@ -252,7 +284,7 @@ public class MoleculeMenuActions extends MenuActions {
             if (molecule != null) {
                 try {
                     AtomContainer atomContainer = null;
-                    if (molecule.entities.size() > 0) {
+                    if (!molecule.entities.isEmpty()) {
                         if (!molecule.getLigands().isEmpty()) {
                             atomContainer = molecule.getLigands().getFirst();
                         } else if (!molecule.getPolymers().isEmpty()) {
@@ -284,14 +316,31 @@ public class MoleculeMenuActions extends MenuActions {
 
         FileChooser fileChooser = new FileChooser();
         File file = fileChooser.showOpenDialog(null);
-        if (type.isEmpty()) {
-            type = getType(file.toPath());
-        }
-        if (type != null) {
-            Molecule molecule = readMolecule(file, type);
-            if (molecule != null) {
-                showMols();
-                resetAtomController();
+        if (file != null) {
+            if (type.isEmpty()) {
+                type = getType(file.toPath());
+            }
+            if (type != null) {
+                Molecule molecule = readMolecule(file, type);
+                if (molecule != null) {
+                    if (type.equals("seq")) {
+                        boolean nucleicAcid = !molecule.getPolymers().isEmpty();
+                        for (Polymer polymer : molecule.getPolymers()) {
+                            if (!(polymer.isRNA() || polymer.isDNA())) {
+                                nucleicAcid = false;
+                                break;
+                            }
+                        }
+                        if (nucleicAcid) {
+                            showRNA();
+                        } else {
+                            showSequence(null);
+                        }
+                    } else {
+                        showMols();
+                    }
+                    resetAtomController();
+                }
             }
         }
     }
@@ -317,9 +366,8 @@ public class MoleculeMenuActions extends MenuActions {
                         molecule.updateAtomArray();
                     }
                     case "pdbLigand" -> {
-                        PDBFile pdb = new PDBFile();
                         molecule = Molecule.getActive();
-                        PDBFile.readResidue(file.toString(), null, molecule,null);
+                        PDBFile.readResidue(file.toString(), null, molecule, null);
                         molecule.updateAtomArray();
                     }
                     case "sdf", "mol" -> {
@@ -340,12 +388,12 @@ public class MoleculeMenuActions extends MenuActions {
                     case "smiles" -> {
                         List<Molecule> molecules = OpenChemLibConverter.readSMILES(file);
                         if (!molecules.isEmpty()) {
-                            molecule = molecules.get(0);
+                            molecule = molecules.getFirst();
                             ProjectBase.getActive().putMolecule(molecule);
                         }
                     }
-                    default -> {
-                    }
+                    default -> GUIUtils.warn("Molecule Open", "Invalid molecule type " + type);
+
                 }
                 MoleculeFactory.setActive(molecule);
             } catch (Exception ex) {
@@ -445,6 +493,7 @@ public class MoleculeMenuActions extends MenuActions {
     public record Renumbering(Polymer polymer, int offset, boolean updateResidues, boolean updatePeaks) {
 
     }
+
     public static Optional<Renumbering> renumberingDialog() {
         Molecule molecule = Molecule.getActive();
         if (molecule == null) {
@@ -498,6 +547,6 @@ public class MoleculeMenuActions extends MenuActions {
             return null;
         });
 
-        return  dialog.showAndWait();
+        return dialog.showAndWait();
     }
 }

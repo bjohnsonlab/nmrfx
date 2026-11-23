@@ -143,7 +143,6 @@ public class Peak implements Comparable, PeakOrMulti {
         }
     }
 
-
     public PeakDim[] peakDims;
     protected float figureOfMerit = 1.0f;
     protected boolean valid = true;
@@ -154,6 +153,8 @@ public class Peak implements Comparable, PeakOrMulti {
     protected float intensityErr;
     protected float volume2;
     protected float volume2Err;
+    protected float rate;
+    protected float rateErr;
     protected int type = COMPOUND;
     protected int status;
     protected String comment;
@@ -441,6 +442,8 @@ public class Peak implements Comparable, PeakOrMulti {
         newPeak.intensity = intensity;
         newPeak.volume2 = volume2;
         newPeak.volume1Err = volume1Err;
+        newPeak.rate = rate;
+        newPeak.rateErr = rateErr;
         newPeak.intensityErr = intensityErr;
         newPeak.volume2Err = volume2Err;
         newPeak.type = type;
@@ -486,6 +489,8 @@ public class Peak implements Comparable, PeakOrMulti {
         newPeak.volume1Err = volume1Err;
         newPeak.intensityErr = intensityErr;
         newPeak.volume2Err = volume2Err;
+        newPeak.rate = rate;
+        newPeak.rateErr = rateErr;
         newPeak.type = type;
         newPeak.status = status;
         newPeak.comment = comment;
@@ -506,6 +511,12 @@ public class Peak implements Comparable, PeakOrMulti {
     public void peakUpdated(Object object) {
         if (peakList != null) {
             peakList.peakListUpdated(this);
+        }
+    }
+
+    public void peakStatusChanged(Peak peak) {
+        if (peakList != null) {
+            peakList.peakStatusUpdated(this);
         }
     }
 
@@ -969,6 +980,14 @@ public class Peak implements Comparable, PeakOrMulti {
         peakUpdated(this);
     }
 
+    public void setRate(float rate) {
+        this.rate = rate;
+    }
+
+    public float getRate() {
+        return rate;
+    }
+
     public void setType(int type) {
         this.type = type;
         peakUpdated(this);
@@ -988,8 +1007,11 @@ public class Peak implements Comparable, PeakOrMulti {
     }
 
     public void setStatus(int status) {
+        int oldStatus = this.status;
         this.status = status;
-        peakUpdated(this);
+        if (oldStatus != status) {
+            peakStatusChanged(this);
+        }
     }
 
     public String getColorName() {

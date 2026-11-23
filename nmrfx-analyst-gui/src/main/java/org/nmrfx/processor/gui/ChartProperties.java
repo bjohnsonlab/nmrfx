@@ -54,9 +54,11 @@ public class ChartProperties implements PublicPropertyContainer {
     private final DoubleProperty integralHighPos;
     private final DoubleProperty aspectRatio;
     private final BooleanProperty aspect;
+    private final BooleanProperty fixedAspect;
     private final DoubleProperty stackX;
     private final DoubleProperty stackY;
     private final BooleanProperty titles;
+    private final BooleanProperty planes;
     private final BooleanProperty parameters;
 
     private final Set<Property<?>> properties = new HashSet<>();
@@ -82,10 +84,12 @@ public class ChartProperties implements PublicPropertyContainer {
         integralLowPos = add(new SimpleDoubleProperty(polyChart, "integralLowPos", 0.8));
         integralHighPos = add(new SimpleDoubleProperty(polyChart, "integralHighPos", 0.95));
         integralFontSize = add(new SimpleIntegerProperty(polyChart, "integralFontSize", PreferencesController.getLabelFontSize()));
-        titles = add(new SimpleBooleanProperty(polyChart, "titles", true));
+        titles = add(new SimpleBooleanProperty(polyChart, "titles", PreferencesController.getDisplayTitles()));
+        planes = add(new SimpleBooleanProperty(polyChart, "planes", PreferencesController.getDisplayPlanes()));
         parameters = add(new SimpleBooleanProperty(polyChart, "parameters", false));
         aspectRatio = add(new SimpleDoubleProperty(polyChart, "aspectRatio", 1.0));
         aspect = add(new SimpleBooleanProperty(polyChart, "aspect", false));
+        fixedAspect = add(new SimpleBooleanProperty(polyChart, "fixedAspect", false));
         stackX = add(new SimpleDoubleProperty(polyChart, "stackX", 0.0), false);
         stackY = add(new SimpleDoubleProperty(polyChart, "stackY", 0.0), false);
     }
@@ -132,9 +136,11 @@ public class ChartProperties implements PublicPropertyContainer {
         destProps.setIntegralFontSize(getIntegralFontSize());
 
         destProps.setTitles(getTitles());
+        destProps.setPlanes(getPlanes());
         destProps.setParameters(getParameters());
         destProps.setAspectRatio(getAspectRatio());
         destProps.setAspect(getAspect());
+        destProps.setFixedAspect(getFixedAspect());
         destProps.setStackX(getStackX());
         destProps.setStackY(getStackY());
     }
@@ -365,6 +371,18 @@ public class ChartProperties implements PublicPropertyContainer {
         titlesProperty().set(value);
     }
 
+    public BooleanProperty planesProperty() {
+        return planes;
+    }
+
+    public void setPlanes(boolean value) {
+        planesProperty().set(value);
+    }
+
+    public boolean getPlanes() {
+        return planesProperty().get();
+    }
+
     public BooleanProperty parametersProperty() {
         return parameters;
     }
@@ -399,6 +417,18 @@ public class ChartProperties implements PublicPropertyContainer {
 
     public void setAspect(boolean value) {
         aspectProperty().set(value);
+    }
+
+    public BooleanProperty fixedAspectProperty() {
+        return fixedAspect;
+    }
+
+    public boolean getFixedAspect() {
+        return fixedAspectProperty().get();
+    }
+
+    public void setFixedAspect(boolean value) {
+        fixedAspectProperty().set(value);
     }
 
     public double getStackX() {

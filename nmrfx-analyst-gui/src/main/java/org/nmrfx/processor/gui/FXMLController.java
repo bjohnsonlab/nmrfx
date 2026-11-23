@@ -17,8 +17,6 @@
  */
 package org.nmrfx.processor.gui;
 
-import de.jensd.fx.glyphs.GlyphsDude;
-import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -31,10 +29,7 @@ import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
-import javafx.geometry.Bounds;
-import javafx.geometry.Insets;
-import javafx.geometry.Orientation;
-import javafx.geometry.Pos;
+import javafx.geometry.*;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -44,8 +39,11 @@ import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.controlsfx.control.SegmentedButton;
 import org.controlsfx.dialog.ExceptionDialog;
+import org.kordamp.ikonli.material2.Material2MZ;
+import org.kordamp.ikonli.materialdesign2.*;
 import org.nmrfx.analyst.gui.AnalystApp;
 import org.nmrfx.analyst.gui.molecule.MoleculeMenuActions;
 import org.nmrfx.analyst.gui.molecule.MoleculeUtils;
@@ -83,11 +81,11 @@ import org.nmrfx.processor.gui.spectra.crosshair.CrossHairs;
 import org.nmrfx.processor.gui.tools.SpectrumComparator;
 import org.nmrfx.processor.gui.undo.UndoManager;
 import org.nmrfx.processor.gui.utils.FileExtensionFilterType;
+import org.nmrfx.processor.gui.utils.OuputSizeDialog;
 import org.nmrfx.processor.processing.ProcessingOperationInterface;
 import org.nmrfx.processor.processing.ProcessingSection;
 import org.nmrfx.project.ProjectBase;
 import org.nmrfx.structure.chemistry.Molecule;
-import org.nmrfx.structure.seqassign.RunAbout;
 import org.nmrfx.utils.GUIUtils;
 import org.nmrfx.utils.properties.ColorProperty;
 import org.nmrfx.utils.properties.PublicPropertyContainer;
@@ -128,8 +126,8 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     private final ObservableList<PolyChart> charts = FXCollections.observableArrayList();
     private final BooleanProperty sliceStatus = new SimpleBooleanProperty(false);
     private final UndoManager undoManager = new UndoManager();
-    private final Button haltButton = GlyphsDude.createIconButton(FontAwesomeIcon.STOP, "Halt", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
-    private final Button favoriteButton = GlyphsDude.createIconButton(FontAwesomeIcon.HEART, "Favorite", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+    private final Button haltButton = GUIUtils.iconButton(MaterialDesignS.STOP, "Halt");
+    private final Button favoriteButton = GUIUtils.iconButton(MaterialDesignH.HEART, "Favorite");
     private final SimpleBooleanProperty processControllerVisible = new SimpleBooleanProperty(false);
     private final ToggleButton processorButton = new ToggleButton("Processor");
     private final NmrControlRightSidePane nmrControlRightSidePane = new NmrControlRightSidePane();
@@ -207,6 +205,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     }
 
     public void setCursor(Cursor cursor) {
+        statusBar.setCursor(cursor);
         cursorProperty.set(cursor);
     }
 
@@ -219,6 +218,10 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         for (PolyChart chart : tempCharts) {
             chart.close();
         }
+        if (contentController != null) {
+            contentController.close();
+        }
+
         chartPane.getChildren().clear();
         chartPane = null;
         charts.clear();
@@ -319,7 +322,9 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     }
 
     public boolean isPhaseSliderVisible() {
-        return borderPane.getRight() == phaserBox || (processControllerVisible.get() && getActiveChart().getProcessorController().isPhaserActive());
+        boolean toolPhaserActive = (toolController != null) &&
+                nmrControlRightSidePane.getContentPane() == toolController.getPane() && toolController.isPhaserActive();
+        return toolPhaserActive || (processControllerVisible.get() && getActiveChart().getProcessorController().isPhaserActive());
     }
 
     public Stage getStage() {
@@ -635,7 +640,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     public void exportDataset() {
         var chart = getActiveChart();
         DatasetBase dataset = chart.getDataset();
-        if (dataset.getNDim() > 2) {
+        if ((dataset != null) || (dataset.getNDim() > 2)) {
             GUIUtils.warn("Dataset export", "Currently only 1D and 2D files are exportable");
             return;
         }
@@ -723,22 +728,17 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         );
         File selectedFile = fileChooser.showSaveDialog(null);
         if (selectedFile != null) {
-            try {
-                chartDrawingLayers.getTopPane().setVisible(false);
-                GUIUtils.snapNode(chartPane, selectedFile);
-            } catch (IOException ex) {
-                GUIUtils.warn("Error saving png file", ex.getLocalizedMessage());
-            } finally {
-                chartDrawingLayers.getTopPane().setVisible(true);
-            }
+            exportPNG(selectedFile);
         }
     }
 
     public void exportPNG(File selectedFile) {
         try {
+            List<Integer> scaleChoices = List.of(1,2,3,4,5);
+            Integer scale = (Integer) GUIUtils.choice(scaleChoices, "Scale image by this amount", 1);
             chartDrawingLayers.getTopPane().setVisible(false);
-            GUIUtils.snapNode(chartPane, selectedFile);
-        } catch (IOException ex) {
+            GUIUtils.snapNode(chartPane, selectedFile, scale.doubleValue());
+        } catch (Exception ex) {
             GUIUtils.warn("Error saving png file", ex.getLocalizedMessage());
         } finally {
             chartDrawingLayers.getTopPane().setVisible(true);
@@ -765,9 +765,20 @@ public class FXMLController implements Initializable, StageBasedController, Publ
 
     public void exportPDF(String fileName) {
         if (fileName != null) {
+            double chartWidth = chartDrawingLayers.getWidth();
+            double chartHeight = chartDrawingLayers.getHeight();
             try {
+                OuputSizeDialog.OutputDimensions outputDimensions = OuputSizeDialog.getOutputDimensions(chartWidth, chartHeight, GUIUtils.getDPI(stage));
+                double width = PDRectangle.LETTER.getWidth();
+                double height = PDRectangle.LETTER.getHeight();
+                if (outputDimensions != null) {
+                    Dimension2D dimension2D = OuputSizeDialog.getPDFDimensions(outputDimensions);
+                    width = dimension2D.getWidth();
+                    height = dimension2D.getHeight();
+                }
+
                 PDFGraphicsContext pdfGC = new PDFGraphicsContext();
-                pdfGC.create(true, chartDrawingLayers.getWidth(), chartDrawingLayers.getHeight(), fileName);
+                pdfGC.create(true, chartDrawingLayers.getWidth(), chartDrawingLayers.getHeight(), width, height, fileName);
                 for (PolyChart chart : getAllCharts()) {
                     chart.exportVectorGraphics(pdfGC);
                 }
@@ -800,8 +811,17 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     public void exportSVG(String fileName) {
         if (fileName != null) {
             SVGGraphicsContext svgGC = new SVGGraphicsContext();
+            double chartWidth = chartDrawingLayers.getWidth();
+            double chartHeight = chartDrawingLayers.getHeight();
             try {
-                svgGC.create(chartDrawingLayers.getWidth(), chartDrawingLayers.getHeight(), fileName);
+                OuputSizeDialog.OutputDimensions outputDimensions = OuputSizeDialog.getOutputDimensions(chartWidth, chartHeight, GUIUtils.getDPI(stage));
+                String width = null;
+                String height = null;
+                if (outputDimensions != null) {
+                     width = String.format("%.2f%s", outputDimensions.width(), outputDimensions.widthUnits());
+                     height = String.format("%.2f%s", outputDimensions.height(), outputDimensions.heightUnits());
+                }
+                svgGC.create(chartWidth, chartHeight, width, height, fileName);
                 for (PolyChart chart : getAllCharts()) {
                     chart.exportVectorGraphics(svgGC);
                 }
@@ -818,7 +838,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         SVGGraphicsContext svgGC = new SVGGraphicsContext();
         try {
             ByteArrayOutputStream stream = new ByteArrayOutputStream();
-            svgGC.create(chartDrawingLayers.getWidth(), chartDrawingLayers.getHeight(), stream);
+            svgGC.create(chartDrawingLayers.getWidth(), chartDrawingLayers.getHeight(), null, null, stream);
             for (PolyChart chart : getAllCharts()) {
                 chart.exportVectorGraphics(svgGC);
             }
@@ -858,7 +878,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     public void setDim(String rowName, String dimName) {
         getCharts().forEach(chart -> chart.getFirstDatasetAttributes().ifPresent(attr -> {
             attr.setDim(rowName, dimName);
-            getStatusBar().setPlaneRanges();
+            getAttributesController().ifPresent(attributesController1 -> attributesController1.viewController.setPlaneRanges());
             chart.updateProjections();
             chart.updateProjectionBorders();
             chart.updateProjectionScale();
@@ -933,6 +953,19 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         contentController = ContentController.create(this);
     }
 
+    public ViewController getViewController() {
+        return attributesController.viewController;
+    }
+
+    void updateViewAttributes(PolyChart chart) {
+        if (attributesController != null) {
+            attributesController.updateView(chart);
+        }
+    }
+
+    public Optional<AttributesController> getAttributesController() {
+        return Optional.ofNullable(attributesController);
+    }
     /**
      * Initialize the toggle buttons Processing, Attributes and Contents. On mac these buttons will appear right
      * aligned in a separate top menu in the window, otherwise they will appear right aligned in the file menu.
@@ -991,7 +1024,8 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         boolean firstStage = AnalystApp.getFXMLControllerManager().getControllers().size() == 1;
         var bounds = Screen.getPrimary().getBounds();
         double scale = 0.8;
-        double width = bounds.getWidth() - 500.0;  // allow for expanded right pane
+        double width = bounds.getWidth() - 500.0; // allow for expanded right pane
+        width = Math.min(width, 1500);
         double height = bounds.getHeight() * scale;
         double xPos = 20.0;
         double yPos = 50.0;
@@ -1780,40 +1814,6 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         }
     }
 
-    public void updatePhaser(boolean showPhaser) {
-
-        PolyChart chart = getActiveChart();
-        if (showPhaser) {
-            Cursor cursor = getCurrentCursor();
-            if (cursor == null) {
-                cursor = Cursor.MOVE;
-            }
-            phaser.sliceStatus(sliceStatusProperty().get());
-            phaser.cursor(cursor);
-            borderPane.setRight(phaserBox);
-            phaser.getPhaseOp();
-            if (chartProcessor == null) {
-                phaser.setPH1Slider(activeChart.getDataPH1());
-                phaser.setPH0Slider(activeChart.getDataPH0());
-            }
-
-            if (!chart.is1D()) {
-                sliceStatusProperty().set(true);
-                setCursor(Cursor.CROSSHAIR);
-                chart.getSliceAttributes().setSlice1State(true);
-                chart.getSliceAttributes().setSlice2State(false);
-                chart.getCrossHairs().refresh();
-            }
-        } else {
-            sliceStatusProperty().set(phaser.sliceStatus);
-            setCursor(phaser.cursor());
-            setCursor();
-            chart.getCrossHairs().refresh();
-            if (borderPane.getRight() == phaserBox) {
-                borderPane.setRight(null);
-            }
-        }
-    }
 
     private void saveAsFavorite() {
         WindowIO.saveFavorite();
@@ -1839,37 +1839,37 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     private void initToolBar(ToolBar toolBar) {
         ArrayList<Node> buttons = new ArrayList<>();
         ButtonBase bButton;
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.FILE, "Datasets", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(MaterialDesignF.FILE, "Datasets");
         bButton.setOnAction(this::showDatasetBrowser);
         buttons.add(bButton);
         favoriteButton.setOnAction(e -> saveAsFavorite());
         // Set the initial status of the favorite button
         enableFavoriteButton();
         buttons.add(favoriteButton);
-        buttons.add(new Separator(Orientation.VERTICAL));
+        //buttons.add(new Separator(Orientation.VERTICAL));
 
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.REFRESH, "Refresh", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(MaterialDesignR.REFRESH, "Refresh");
         bButton.setOnAction(e -> getActiveChart().refresh());
         buttons.add(bButton);
         buttons.add(haltButton);
 
-        buttons.add(new Separator(Orientation.VERTICAL));
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.UNDO, "Undo", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        //buttons.add(new Separator(Orientation.VERTICAL));
+        bButton = GUIUtils.iconButton(MaterialDesignU.UNDO, "Undo");
         bButton.setOnAction(e -> undo());
         buttons.add(bButton);
         bButton.disableProperty().bind(undoManager.undoable.not());
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.REPEAT, "Redo", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(MaterialDesignR.REDO, "Redo");
         bButton.setOnAction(e -> redo());
         buttons.add(bButton);
         bButton.disableProperty().bind(undoManager.redoable.not());
 
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.EXPAND, "Full", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(Material2MZ.ZOOM_OUT_MAP, "Full");
         bButton.setOnMouseClicked(this::doFull);
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.SEARCH, "Expand", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(MaterialDesignE.EXPAND_ALL, "Expand");
         bButton.setOnMouseClicked(this::doExpand);
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.SEARCH_PLUS, "In", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(Material2MZ.ZOOM_IN, "In");
         bButton.setOnMouseClicked(e -> doZoom(e, 1.2));
         bButton.setOnScroll((ScrollEvent event) -> {
             double y = event.getDeltaY();
@@ -1881,7 +1881,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
             }
         });
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.SEARCH_MINUS, "Out", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(Material2MZ.ZOOM_OUT, "Out");
         bButton.setOnMouseClicked(e -> doZoom(e, 0.8));
         bButton.setOnScroll((ScrollEvent event) -> {
             double y = event.getDeltaY();
@@ -1894,11 +1894,11 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         });
         buttons.add(bButton);
 
-        buttons.add(new Separator(Orientation.VERTICAL));
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.ARROWS_V, "Auto", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+       // buttons.add(new Separator(Orientation.VERTICAL));
+        bButton = GUIUtils.iconButton(MaterialDesignA.ARROW_UP_DOWN, "Auto");
         bButton.setOnMouseClicked(e -> doScale(e, 0.0));
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.ARROW_UP, "Higher", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(MaterialDesignA.ARROW_UP, "Higher");
         bButton.setOnMouseClicked(e -> doScale(e, 0.8));
         bButton.setOnScroll((ScrollEvent event) -> {
             double y = event.getDeltaY();
@@ -1911,7 +1911,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
             }
         });
         buttons.add(bButton);
-        bButton = GlyphsDude.createIconButton(FontAwesomeIcon.ARROW_DOWN, "Lower", AnalystApp.ICON_SIZE_STR, AnalystApp.ICON_FONT_SIZE_STR, ContentDisplay.TOP);
+        bButton = GUIUtils.iconButton(MaterialDesignA.ARROW_DOWN, "Lower");
         bButton.setOnMouseClicked(e -> doScale(e, 1.2));
 
         bButton.setOnScroll((ScrollEvent event) -> {
@@ -2069,8 +2069,8 @@ public class FXMLController implements Initializable, StageBasedController, Publ
         return docString;
     }
 
-    public void updateScannerTool(ToggleButton button) {
-        if (button.isSelected()) {
+    public void updateScannerTool(CheckMenuItem checkMenuItem) {
+        if (checkMenuItem.isSelected()) {
             showScannerTool();
         } else {
             hideScannerTool();
@@ -2080,6 +2080,12 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     public void showScannerMenus() {
         showScannerTool();
         scannerTool.showMenus();
+    }
+
+    public void showCompoundTool() {
+        showScannerTool();
+        scannerTool.showMenus();
+        scannerTool.showCompoundTable();
     }
 
     public void hideScannerMenus() {
@@ -2104,17 +2110,17 @@ public class FXMLController implements Initializable, StageBasedController, Publ
     }
 
     public void showScannerTool() {
-        BorderPane vBox;
+        TabPane tabPane;
         if (scannerTool != null) {
-            vBox = scannerTool.getBox();
+            tabPane = scannerTool.getBox();
         } else {
-            vBox = new BorderPane();
+            tabPane = new TabPane();
             scannerTool = new ScannerTool(this);
-            scannerTool.initialize(vBox);
+            scannerTool.initialize(tabPane);
         }
-        if (!getBottomBox().getChildren().contains(vBox)) {
+        if (!getBottomBox().getChildren().contains(tabPane)) {
             splitPane.setDividerPosition(0, scannerTool.getSplitPanePosition());
-            getBottomBox().getChildren().add(vBox);
+            getBottomBox().getChildren().add(tabPane);
             addTool(scannerTool);
         }
     }
@@ -2162,11 +2168,7 @@ public class FXMLController implements Initializable, StageBasedController, Publ
 
     public void removeRunaboutTool() {
         getRunAboutTool().ifPresent(runAboutGUI -> {
-            RunAbout runAbout = runAboutGUI.getRunAbout();
-            if (runAbout != null) {
-                runAbout.close();
-            }
-            runAboutGUI.clear();
+            runAboutGUI.close();
             removeRunaboutTool(runAboutGUI);
         });
     }
