@@ -1,8 +1,5 @@
 package org.nmrfx.analyst.gui.molecule3D;
 
-import ai.onnxruntime.OrtException;
-import de.jensd.fx.glyphs.GlyphsDude;
-import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.event.ActionEvent;
 import javafx.event.Event;

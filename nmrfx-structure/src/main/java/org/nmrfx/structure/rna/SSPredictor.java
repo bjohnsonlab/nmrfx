@@ -146,26 +146,6 @@ public class SSPredictor {
 
     }}
 
-    public void predictOnnx(String rnaSequence) throws OrtException {
-        var env = OrtEnvironment.getEnvironment();
-        var session = env.createSession("/Users/ekoag/model144.onnx",new OrtSession.SessionOptions());
-        int nCols = 512;
-        String rnaTokens = "AUGC";
-        int[] tokenized = new int[nCols];
-        for (int i = 0; i < rnaSequence.length(); i++) {
-            tokenized[i] = rnaTokens.indexOf(rnaSequence.charAt(i)) + 2;
-        }
-        int[] seqLen = new int[]{rnaSequence.length()};
-        var input1 = OnnxTensor.createTensor(env, tokenized);
-        var input2 = OnnxTensor.createTensor(env, seqLen);
-
-        var inputs = Map.of("seq", input1,"len", input2);
-        double threshold = 0.4;
-        try(var output = session.run(inputs)) {
-            System.out.println(output);
-        }
-    }
-
     // end pairs are not always predicted correctly
     void fixEnd(String rnaSequence, int seqLen, double limit) {
         int r = 0;
