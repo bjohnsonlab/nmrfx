@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import ai.onnxruntime.*;
 import org.junit.Test;
+import org.nmrfx.structure.rna.thermo.RnaPartition;
 
 public class OnnxTest {
     int nCols = 512;
@@ -65,6 +66,9 @@ public class OnnxTest {
             while ((line = reader.readLine()) != null) {
                 String[] items = line.split(";");
                 String seq = items[0];
+                RnaPartition.PairEnergyResult pairEnergyResult = RnaPartition.fold(seq);
+                List<BasePairProbability> basePairProbabilities = pairEnergyResult.pairs(1.0e-3);
+                System.out.println(basePairProbabilities);
                 long[] tokenized = new long[nCols];
                 for (int i = 0; i < seq.length(); i++) {
                     tokenized[i] = rnaTokens.indexOf(seq.charAt(i)) + 2;
@@ -107,7 +111,7 @@ public class OnnxTest {
                     "bpp_index", bppIndex,
                     "bpp_value", bppProb);
             try( var pred = ftSession.run(ftInputs)){
-                System.out.println(pred.get(0).getValue());
+                float[][] prediction = (float[][]) pred.get(0).getValue();
             }
         }
     }

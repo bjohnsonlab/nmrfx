@@ -35,7 +35,7 @@ import java.util.stream.Stream;
  */
 public class Sequence {
     private static final Logger log = LoggerFactory.getLogger(Sequence.class);
-    private static final boolean USE_COARSE = false;
+    private static final boolean USE_COARSE = true;
     private static final Map<String, String> RESIDUE_ALIASES = new HashMap<>();
     private static final List<String> AMINO_ACID_NAMES = new ArrayList<>();
 
@@ -555,6 +555,51 @@ public class Sequence {
         return compound;
     }
 
+    public static String getPolymerType(String singleChars) {
+        List<Character> rnaChars = List.of('A','U', 'G', 'C');
+        List<Character> dnaChars = List.of('A','T', 'G', 'C');
+        boolean isRNA = true;
+        boolean isDNA = true;
+        boolean foundResidue = false;
+        for (Character ch : singleChars.toCharArray()) {
+            if (Character.isLetter(ch)) {
+                if (!rnaChars.contains(Character.toUpperCase(ch))) {
+                    isRNA = false;
+                }
+                if (!dnaChars.contains(Character.toUpperCase(ch))) {
+                    isDNA = false;
+                }
+                foundResidue = true;
+            }
+        }
+        if (foundResidue) {
+            if (isRNA) {
+                return "RNA";
+            } else if (isDNA) {
+                return "DNA";
+            } else {
+                return "Protein";
+            }
+        }
+        return "";
+    }
+
+
+    public static List<String> getSequence(String singleChars) {
+        String type = getPolymerType(singleChars);
+        List<String> seqList = new ArrayList<>();
+        for (char ch : singleChars.toCharArray()) {
+            if (Character.isLetter(ch)) {
+                String resName = String.valueOf(ch);
+                if (type.equals("Protein")) {
+                    resName = AtomParser.convert1To3(resName);
+                }
+                seqList.add(resName);
+            }
+        }
+        return seqList;
+    }
+
     public MoleculeBase read(String fileName) throws MoleculeIOException {
         File file = new File(fileName);
         int dotPos = file.getName().lastIndexOf('.');
@@ -569,10 +614,10 @@ public class Sequence {
     }
 
     public MoleculeBase read(String fileName, String polymerName) throws MoleculeIOException {
-        ArrayList<String> inputStrings = new ArrayList<>();
+        List<String> inputStrings = new ArrayList<>();
         File file = new File(fileName);
-        try (Stream<String> lines = Files.lines(file.toPath())) {
-            lines.forEach(inputStrings::add);
+        try  {
+            inputStrings = Files.readAllLines(file.toPath());
         } catch (FileNotFoundException ioe) {
             throw new MoleculeIOException(ioe.getMessage());
         } catch (IOException ioE) {
@@ -580,7 +625,21 @@ public class Sequence {
         }
 
         String parentDir = file.getParent();
-        read(polymerName, inputStrings, parentDir);
+
+        if ((inputStrings.size() > 1) && inputStrings.getFirst().trim().startsWith(">")) {
+            StringBuilder stringBuilder = new StringBuilder();
+            for (int i = 1; i < inputStrings.size(); i++) {
+                String line = inputStrings.get(i).trim();
+                if (line.isEmpty()) {
+                    break;
+                }
+                stringBuilder.append(line);
+            }
+            List<String> seq = getSequence(stringBuilder.toString());
+            read(polymerName, seq, parentDir);
+        } else {
+            read(polymerName, inputStrings, parentDir);
+        }
         return molecule;
     }
 

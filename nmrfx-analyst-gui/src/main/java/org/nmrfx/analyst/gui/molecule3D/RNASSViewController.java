@@ -1,5 +1,6 @@
 package org.nmrfx.analyst.gui.molecule3D;
 
+import atlantafx.base.theme.Styles;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
@@ -7,18 +8,25 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
-import javafx.scene.text.Text;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.controlsfx.dialog.ExceptionDialog;
+import org.nmrfx.analyst.gui.molecule.MoleculeMenuActions;
 import org.nmrfx.analyst.gui.molecule.SSViewer;
 import org.nmrfx.analyst.models.ModelFetcher;
 import org.nmrfx.analyst.peaks.PeakGenerator;
 import org.nmrfx.chemistry.*;
+import org.nmrfx.chemistry.io.MoleculeIOException;
+import org.nmrfx.chemistry.io.Sequence;
 import org.nmrfx.fxutil.Fx;
 import org.nmrfx.fxutil.Fxml;
 import org.nmrfx.fxutil.StageBasedController;
@@ -28,6 +36,7 @@ import org.nmrfx.peaks.events.FreezeListener;
 import org.nmrfx.processor.datasets.Dataset;
 import org.nmrfx.processor.gui.PreferencesController;
 import org.nmrfx.processor.gui.utils.AtomUpdater;
+import org.nmrfx.processor.gui.utils.ToolBarUtils;
 import org.nmrfx.processor.tools.RNAMatcher;
 import org.nmrfx.project.ProjectBase;
 import org.nmrfx.structure.chemistry.Molecule;
@@ -42,6 +51,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.List;
 
 import static org.nmrfx.analyst.gui.molecule3D.StructureCalculator.StructureMode.NUCLEIC_ACID;
 
@@ -54,27 +64,51 @@ public class RNASSViewController implements Initializable, StageBasedController,
     MolSceneController molSceneController;
 
     @FXML
-    TextField dotBracketField;
+    GridPane dotBracketControls;
+
     @FXML
-    Pane dotBracketPane;
+    GridPane dotBracketPane;
+    @FXML
+    Spinner<DbnParser.DbnEntry> seqSpinner;
     @FXML
     Spinner<SecondaryStructureEntry> ssSpinner;
-    @FXML
-    MenuButton atomMenu;
     @FXML
     BorderPane ssBorderPane;
     @FXML
     CheckBox ssDisplayCheckBox;
     @FXML
-    Slider thresholdSlider;
+    Slider gammaSlider;
     @FXML
     TextField thresholdField;
+    @FXML
+    Slider linearitySlider;
+    @FXML
+    TextField linerarityField;
+    @FXML
+    Slider angleSlider;
+    @FXML
+    TextField initAngleField;
+    @FXML
+    public Slider bulgeSlider;
+    @FXML
+    public Slider terminalSlider;
+    @FXML
+    public TextField bulgeField;
+    @FXML
+    public TextField terminalField;
+
+    @FXML
+    Slider atomScaleSlider;
+    @FXML
+    TextField atomScaleField;
     @FXML
     CheckMenuItem pseudoKnotCheckBox;
     @FXML
     CheckMenuItem canonicalCheckBox;
     @FXML
     CheckBox mapDisplayCheckBox;
+    @FXML
+    CheckBox adjustersCheckBox;
     CheckMenuItem frozenCheckBox = new CheckMenuItem("Frozen");
     CheckMenuItem activeCheckBox = new CheckMenuItem("Active");
     CheckMenuItem numbersCheckBox = new CheckMenuItem("Numbers");
@@ -88,17 +122,62 @@ public class RNASSViewController implements Initializable, StageBasedController,
     MenuButton modeMenuButton;
     @FXML
     Label rnaSecStructureScoreLabel;
+
+    @FXML
+    ColorPicker gColorPicker;
+    @FXML
+    ColorPicker cColorPicker;
+    @FXML
+    ColorPicker aColorPicker;
+    @FXML
+    ColorPicker uColorPicker;
+    @FXML
+    ColorPicker offColorPicker;
+
+    @FXML
+    CheckBox basesOnCheckBox;
+    Map<String, ColorPicker> colorPickers;
     SSPredictor ssPredictor = null;
     PeakList peakList = null;
 
-    List<String> fileSecondaryStructures = new ArrayList<>();
 
+    @FXML
+    ToolBar colorBar;
+
+    @FXML
+    ToolBar atomBar;
+
+    ToggleGroup colorGroup = new ToggleGroup();
 
     Map<String, Double> rnaStructureScores = new HashMap<>();
-    List<CheckMenuItem> atomCheckItems = new ArrayList<>();
+    Map<String, List<CheckBox>> atomCheckItems = new HashMap<>();
     List<CheckMenuItem> peakClassCheckItems = new ArrayList<>();
     Background defaultBackground = new Background(new BackgroundFill(Color.WHITE, CornerRadii.EMPTY, Insets.EMPTY));
+
+
+    List<String> fileSecondaryStructures = new ArrayList<>();
     ObservableList<SecondaryStructureEntry> ssList = FXCollections.observableArrayList();
+    ObservableList<DbnParser.DbnEntry> dbnEntries = FXCollections.observableArrayList();
+
+    public void autoRefine(ActionEvent event) {
+        ssViewer.autoRefine();
+    }
+
+    public void expand(ActionEvent event) {
+        ssViewer.expand();
+    }
+
+    public void compact(ActionEvent event) {
+        ssViewer.compact();
+    }
+
+    public void linear(ActionEvent event) {
+        ssViewer.linear();
+    }
+
+    public void resetHinges(ActionEvent event) {
+        ssViewer.resetHInges();
+    }
 
 
     enum SSOrigin {
@@ -149,9 +228,8 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssBorderPane.setCenter(ssViewer);
         ssViewer.getDrawNumbersProp().bind(numbersCheckBox.selectedProperty());
         ssViewer.getDrawProbabilitiesProp().bind(probabilitiesCheckBox.selectedProperty());
+        ssViewer.getDrawAdjustersCheckBox().bind(adjustersCheckBox.selectedProperty());
         ssViewer.getShowActiveProp().bind(activeCheckBox.selectedProperty());
-        dotBracketField.setEditable(true);
-        dotBracketField.textProperty().addListener(e -> dotBracketFieldChanged());
         constraintTypeChoiceBox.getItems().addAll("All", "Intraresidue", "Interresidue");
         constraintTypeChoiceBox.setValue("All");
         ssViewer.getConstraintTypeProp().bind(constraintTypeChoiceBox.valueProperty());
@@ -163,8 +241,29 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssDisplayCheckBox.setSelected(true);
         ssDisplayCheckBox.setOnAction(e -> ssViewer.resizeWindow());
         mapDisplayCheckBox.setOnAction(e -> ssViewer.resizeWindow());
-        GUIUtils.bindSliderField(thresholdSlider, thresholdField, "#.##");
-        thresholdSlider.setValue(0.5);
+        GUIUtils.bindSliderField(gammaSlider, thresholdField, "#.##");
+        gammaSlider.setValue(0.5);
+
+
+        GUIUtils.bindSliderField(linearitySlider, linerarityField, "#.#");
+        linearitySlider.setValue(1.0);
+        linearitySlider.valueProperty().bindBidirectional(ssViewer.linearityProp);
+
+        GUIUtils.bindSliderField(angleSlider, initAngleField, "#");
+        angleSlider.setValue(0.0);
+        angleSlider.valueProperty().bindBidirectional(ssViewer.initAngleProp);
+
+        GUIUtils.bindSliderField(bulgeSlider, bulgeField, "#.##");
+        bulgeSlider.setValue(0.1);
+        bulgeSlider.valueProperty().bindBidirectional(ssViewer.bulgeProp);
+
+        GUIUtils.bindSliderField(terminalSlider, terminalField, "#.#");
+        terminalSlider.setValue(5.0);
+        terminalSlider.valueProperty().bindBidirectional(ssViewer.terminalProp);
+
+        GUIUtils.bindSliderField(atomScaleSlider, atomScaleField, "#.##");
+        atomScaleSlider.setValue(0.25);
+        atomScaleSlider.valueProperty().bindBidirectional(ssViewer.atomScaleProp);
 
 
         peakListMenuButton.showingProperty().addListener((a, b, c) -> {
@@ -178,6 +277,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         modeMenuButton.getItems().add(probabilitiesCheckBox);
         modeMenuButton.getItems().add(activeCheckBox);
         modeMenuButton.getItems().add(frozenCheckBox);
+        adjustersCheckBox.setOnAction(e -> ssViewer.revertToOriginal(false));
         Menu predictionMenu = new Menu("Predictions");
         modeMenuButton.getItems().add(predictionMenu);
         RadioMenuItem hydrogenMenuItem = new RadioMenuItem("Show H-predictions");
@@ -191,24 +291,6 @@ public class RNASSViewController implements Initializable, StageBasedController,
 
         frozenCheckBox.selectedProperty().addListener(e -> updatePeaks());
 
-        String[] atomMenuNames = {"Ribose", "Base", "Exchangeable"};
-        String[] riboseAtoms = {"H1'", "H2'", "H3'", "H4'", "H5'"};
-        for (String name : atomMenuNames) {
-            CheckMenuItem menuItem = new CheckMenuItem(name);
-            atomCheckItems.add(menuItem);
-            atomMenu.getItems().add(menuItem);
-            menuItem.selectedProperty().addListener(
-                    (a, b, c) -> updateAtoms(name, c));
-        }
-        Menu riboseMenu = new Menu("Ribose Atoms");
-        atomMenu.getItems().add(riboseMenu);
-        for (String name : riboseAtoms) {
-            CheckMenuItem menuItem = new CheckMenuItem(name);
-            atomCheckItems.add(menuItem);
-            riboseMenu.getItems().add(menuItem);
-            menuItem.selectedProperty().addListener(
-                    (a, b, c) -> updateAtoms());
-        }
         Menu peakClassMenu = new Menu("Peak Intensities");
         modeMenuButton.getItems().add(peakClassMenu);
         String[] peakClasses = {"s", "m", "w", "vw"};
@@ -220,11 +302,29 @@ public class RNASSViewController implements Initializable, StageBasedController,
             menuItem.selectedProperty().addListener(
                     (a, b, c) -> updatePeaks());
         }
+        seqSpinner.setDisable(true);
         ssSpinner.setDisable(true);
-        thresholdSlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
+        gammaSlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
             if (!isChanging) {
                 updateThreshold();
             }
+        });
+        linearitySlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
+            if (!isChanging) {
+                updateLinearity();
+            }
+        });
+        angleSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+            updateInitAngle();
+        });
+        atomScaleSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+            updateInitAngle();
+        });
+        bulgeSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+            ssViewer.setBulgeAngle();
+        });
+        terminalSlider.valueProperty().addListener((obs, wasChanging, isChanging) -> {
+            ssViewer.setBulgeAngle();
         });
         pseudoKnotCheckBox.setOnAction(e -> updateThreshold());
         canonicalCheckBox.setOnAction(e -> updateThreshold());
@@ -233,6 +333,213 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssSpinner.setValueFactory(factory);
         ContextMenu menu = new ContextMenu();
         ssSpinner.getEditor().setContextMenu(menu);
+
+        SpinnerValueFactory.ListSpinnerValueFactory<DbnParser.DbnEntry> seqFactory = new SpinnerValueFactory.ListSpinnerValueFactory<>(dbnEntries);
+        seqSpinner.setValueFactory(seqFactory);
+        ContextMenu seqMenu = new ContextMenu();
+        seqSpinner.getEditor().setContextMenu(seqMenu);
+
+        ToggleButton colorByBaseButton = new ToggleButton("Base");
+        colorByBaseButton.setUserData(SSViewer.ColorMode.BASE);
+        colorByBaseButton.getStyleClass().add(Styles.LEFT_PILL);
+
+        ToggleButton colorByValueButton = new ToggleButton("Value");
+        colorByValueButton.setUserData(SSViewer.ColorMode.VALUE);
+        colorByValueButton.getStyleClass().add(Styles.CENTER_PILL);
+
+        ToggleButton colorBySSType = new ToggleButton("SSType");
+        colorBySSType.setUserData(SSViewer.ColorMode.SSTYPE);
+        colorBySSType.getStyleClass().add(Styles.CENTER_PILL);
+
+        ToggleButton colorByResidueButton = new ToggleButton("Residue");
+        colorByResidueButton.setUserData(SSViewer.ColorMode.RESIDUE);
+        colorByResidueButton.getStyleClass().add(Styles.RIGHT_PILL);
+        colorGroup.selectedToggleProperty().addListener(e -> ssViewer.drawSS());
+
+        colorGroup.getToggles().addAll(colorByBaseButton, colorBySSType, colorByValueButton, colorByResidueButton);
+        colorBar.getItems().addAll(new Label("Mode:"), colorByBaseButton, colorBySSType, colorByValueButton, colorByResidueButton);
+        colorGroup.selectToggle(colorByBaseButton);
+        Button loadValueButton = new Button("Load Values");
+        loadValueButton.setOnAction(_ -> loadColorValues(false));
+        colorBar.getItems().addAll(ToolBarUtils.makeFiller(10, 10), loadValueButton);
+        Button loadColorButton = new Button("Load Residue Colors");
+        loadColorButton.setOnAction(_ -> loadColorValues(true));
+        colorBar.getItems().addAll(ToolBarUtils.makeFiller(10, 10), loadColorButton);
+
+
+        String[] atomMenuNames = {"Ribose", "Base", "Exchangeable"};
+        Map<String, String[]> atomNames = new HashMap<>();
+        String[] riboseAtoms = {"H1'", "H2'", "H3'", "H4'", "H5'"};
+        String[] baseAtoms = {"H5", "H6", "H2", "H8"};
+        String[] exchangeAtoms = {"H1", "H21", "H3", "H41", "H62"};
+        atomNames.put("Ribose", riboseAtoms);
+        atomNames.put("Base", baseAtoms);
+        atomNames.put("Exchange", exchangeAtoms);
+        for (var entry : atomNames.entrySet()) {
+            String groupName = entry.getKey();
+            Button atomButton = new Button(groupName);
+            atomBar.getItems().add(atomButton);
+            atomButton.setOnAction(e -> updateAtoms(groupName));
+            atomCheckItems.put(entry.getKey(), new ArrayList<>());
+            for (String name : entry.getValue()) {
+                CheckBox checkBox = new CheckBox(name);
+                atomCheckItems.get(entry.getKey()).add(checkBox);
+                atomBar.getItems().add(checkBox);
+                checkBox.selectedProperty().addListener(
+                        (a, b, c) -> updateAtoms());
+            }
+            ToolBarUtils.makeFiller(10, 10);
+        }
+
+        colorPickers = Map.of("G", gColorPicker, "C", cColorPicker, "A", aColorPicker, "U", uColorPicker, "Off", offColorPicker);
+        gColorPicker.setValue(Color.LIGHTGREEN);
+        cColorPicker.setValue(Color.CYAN);
+        aColorPicker.setValue(Color.ORANGE);
+        uColorPicker.setValue(Color.MAGENTA);
+        offColorPicker.setValue(Color.GRAY);
+
+        for (ColorPicker colorPicker : colorPickers.values()) {
+            colorPicker.setOnAction(e -> ssViewer.drawSS());
+        }
+
+        basesOnCheckBox.selectedProperty().addListener(e -> ssViewer.drawSS());
+        Button pasteSeqButton = GUIUtils.pasteItemButton();
+        Button openSeqButton = GUIUtils.folderOpenButton();
+        dotBracketControls.add(pasteSeqButton, 1, 0);
+        dotBracketControls.add(openSeqButton, 2, 0);
+        Button pasteDBButton = GUIUtils.pasteItemButton();
+        Button openDBButton = GUIUtils.folderOpenButton();
+        dotBracketControls.add(pasteDBButton, 1, 1);
+        dotBracketControls.add(openDBButton, 2, 1);
+        pasteSeqButton.setOnAction(e -> handlePasteSeq());
+        pasteDBButton.setOnAction(e -> handlePasteDB());
+        openDBButton.setOnAction(e -> handleOpenDB());
+        openSeqButton.setOnAction(e -> handleOpenSeq());
+    }
+
+    private void handlePasteSeq() {
+        GUIUtils.getClipBoardText().ifPresent(text -> {
+            MoleculeMenuActions.addEntity("RNA", text, "A", "A");
+            try {
+                layoutSS();
+            } catch (InvalidMoleculeException e) {
+                GUIUtils.warn("paste error", e.getMessage());
+            }
+        });
+    }
+
+    private void handlePasteDB() {
+        GUIUtils.getClipBoardText().ifPresent(text -> {
+            setDB(text);
+        });
+    }
+
+    private void setDB(String text) {
+        try {
+            text = text.trim();
+            boolean ok = updateDotBracket(text);
+            if (ok) {
+                Molecule mol = Molecule.getActive();
+                if (mol != null) {
+                    mol.setDotBracket(text);
+                    layoutSS();
+                }
+            }
+
+        } catch (InvalidMoleculeException e) {
+            GUIUtils.warn("paste error", e.getMessage());
+        }
+
+    }
+
+    private void handleOpenDB() {
+        FileChooser fileChooser = new FileChooser();
+        File file = fileChooser.showOpenDialog(null);
+        if (file != null) {
+            try {
+                List<String> lines = Files.readAllLines(file.toPath());
+                if (lines.size() > 0) {
+                    setDB(lines.getFirst());
+                }
+            } catch (IOException e) {
+                GUIUtils.warn("load error", e.getMessage());
+            }
+        }
+    }
+
+    private void handleOpenSeq() {
+        FileChooser fileChooser = new FileChooser();
+        File file = fileChooser.showOpenDialog(null);
+        if (file != null) {
+            Path path = file.toPath();
+            Sequence seq = new Sequence();
+            try {
+                if (RNAConnectionTable.isValidTrainFile(path)) {
+                    dbnEntries.clear();
+                    dbnEntries.addAll(RNAConnectionTable.parseTrainFile(path));
+                    DbnParser.DbnEntry dbnEntry = dbnEntries.getFirst();
+                    MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+                    setDB(dbnEntry.dotBracket());
+                    setupSeqSpinner();
+
+                } else if (RNAConnectionTable.isValidCtFile(path)) {
+                     var dbnOpt = RNAConnectionTable.parseFile(path);
+                     if (dbnOpt.isPresent()) {
+                         DbnParser.DbnEntry dbnEntry = dbnOpt.get();
+                         MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+                         setDB(dbnEntry.dotBracket());
+                         dbnEntries.clear();
+                         dbnEntries.add(dbnEntry);
+                         setupSeqSpinner();
+                     }
+                } else if (DbnParser.isValidDbnFile(path)) {
+                    List<DbnParser.DbnEntry> fileEntries = DbnParser.parseFile(path);
+                    if (!fileEntries.isEmpty()) {
+                        dbnEntries.clear();
+                        dbnEntries.addAll(fileEntries);
+                        DbnParser.DbnEntry dbnEntry = dbnEntries.getFirst();
+                        MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+                        setDB(dbnEntry.dotBracket());
+                        setupSeqSpinner();
+                    }
+                } else {
+                    seq.read(file.toString());
+                }
+                layoutSS();
+            } catch (MoleculeIOException | InvalidMoleculeException | IOException e) {
+                GUIUtils.warn("load error", e.getMessage());
+            }
+        }
+    }
+
+    public boolean showBases() {
+        return basesOnCheckBox.isSelected();
+    }
+
+    public Map<String, Color> getColors() {
+        Map<String, Color> colorMap = new HashMap<>();
+        if (colorPickers != null) {
+            for (var entry : colorPickers.entrySet()) {
+                colorMap.put(entry.getKey(), entry.getValue().getValue());
+            }
+            colorMap.put("T", colorMap.get("U"));
+        }
+        return colorMap;
+    }
+
+    public SSViewer.ColorMode getColorMode() {
+        Toggle toggle = colorGroup.getSelectedToggle();
+        return toggle == null ? SSViewer.ColorMode.BASE : (SSViewer.ColorMode) toggle.getUserData();
+    }
+
+    public void setColorMode(SSViewer.ColorMode colorMode) {
+        for (Toggle toggleButton : colorGroup.getToggles()) {
+            if (toggleButton.getUserData() == colorMode) {
+                colorGroup.selectToggle(toggleButton);
+                ssViewer.drawSS();
+                break;
+            }
+        }
     }
 
     public void moleculeChanged(MoleculeEvent e) {
@@ -287,31 +594,36 @@ public class RNASSViewController implements Initializable, StageBasedController,
         rnaMatcher.genPeaks();
     }
 
-    private void updateAtoms(String name, boolean selected) {
-        if (name.equals("Ribose")) {
-            for (var menuItem : atomCheckItems) {
-                if (menuItem.getText().endsWith("'")) {
-                    menuItem.setSelected(selected);
-                }
+    private void updateAtoms(String name) {
+        boolean anyOn = false;
+        for (var menuItem : atomCheckItems.get(name)) {
+            if (menuItem.isSelected()) {
+                anyOn = true;
+                break;
+
             }
-        } else {
-            updateAtoms();
+        }
+        for (var menuItem : atomCheckItems.get(name)) {
+            menuItem.setSelected(!anyOn);
         }
     }
+
 
     private void updateAtoms() {
         List<String> atomNames = new ArrayList<>();
-        for (var menuItem : atomCheckItems) {
-            if (menuItem.isSelected()) {
-                atomNames.add(menuItem.getText());
+        for (var entry : atomCheckItems.entrySet()) {
+            for (var menuItem : entry.getValue()) {
+                if (menuItem.isSelected()) {
+                    atomNames.add(menuItem.getText());
+                }
             }
+            ssViewer.updateAtoms(atomNames);
         }
-        ssViewer.updateAtoms(atomNames);
     }
 
     @FXML
-    void printSS() {
-        ssViewer.print();
+    void exportSVG() {
+        ssViewer.exportSVG();
     }
 
     @FXML
@@ -323,9 +635,10 @@ public class RNASSViewController implements Initializable, StageBasedController,
         } else {
 
             if (molecule.getDotBracket().isEmpty()) {
-                initWithAllDots();
+                initWithAllDots(molecule);
             }
             String dotBracket = molecule.getDotBracket();
+            ssViewer.clearAllNodeTypes();
             if (dotBracket.isEmpty()) {
                 Alert alert = new Alert(Alert.AlertType.ERROR, "No RNA present", ButtonType.CLOSE);
                 alert.showAndWait();
@@ -333,8 +646,9 @@ public class RNASSViewController implements Initializable, StageBasedController,
                 updateDotBracket(dotBracket);
                 SSLayout ssLayout = SSLayout.createLayout(molecule);
                 ssLayout.interpVienna(molecule.getDotBracket());
+                ssLayout.setBulgeAngle(ssViewer.bulgeProp.get());
+                ssLayout.setTerminalAngle(ssViewer.terminalProp.get());
                 ssLayout.fillPairsNew();
-
                 ssViewer.loadCoordinates(ssLayout);
                 ssViewer.drawSS();
             }
@@ -344,8 +658,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         }
     }
 
-    void initWithAllDots() {
-        Molecule molecule = Molecule.getActive();
+    void initWithAllDots(Molecule molecule) {
         if (molecule != null) {
             List<List<String>> seqs = SSLayout.setupSequence(molecule);
             int nChars = 0;
@@ -363,25 +676,19 @@ public class RNASSViewController implements Initializable, StageBasedController,
 
         if (molecule != null) {
             List<List<String>> seqs = SSLayout.setupSequence(molecule);
-            double width = dotBracketPane.getWidth();
             int nChars = 0;
             for (List<String> seq : seqs) {
                 nChars += seq.size();
             }
-            int fontSize = (int) Math.round(width / nChars);
-            if (fontSize > 20) {
-                fontSize = 20;
-            } else if (fontSize < 6) {
-                fontSize = 6;
-            }
+
+            int fontSize = 12;
             Font font = Font.font(fontSize);
             int iChar = 0;
-            double start = (width - nChars * fontSize) / 2;
             for (List<String> seq : seqs) {
                 for (String seqChar : seq) {
-                    Text textItem = new Text(start + iChar * fontSize, fontSize, seqChar.substring(0, 1));
+                    Label textItem = new Label(seqChar.substring(0, 1));
                     textItem.setFont(font);
-                    dotBracketPane.getChildren().add(textItem);
+                    dotBracketPane.add(textItem, iChar, 0);
                     iChar++;
                 }
             }
@@ -389,7 +696,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
             int nRight = 0;
             for (int i = 0; i < dotBracket.length(); i++) {
                 String dotChar = dotBracket.substring(i, i + 1);
-                Text textItem = new Text(start + i * fontSize, 2.0 * fontSize, dotChar);
+                Label textItem = new Label(dotChar);
                 textItem.setFont(font);
                 final int dPos = i;
                 textItem.setOnMouseClicked(e -> {
@@ -399,7 +706,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
                         log.error(ex.getMessage(), ex);
                     }
                 });
-                dotBracketPane.getChildren().add(textItem);
+                dotBracketPane.add(textItem, i, 1);
                 if (dotChar.equals(")")) {
                     nRight++;
                 } else if (dotChar.equals("(")) {
@@ -418,8 +725,11 @@ public class RNASSViewController implements Initializable, StageBasedController,
     }
 
     void dotBracketFieldChanged() {
+        if (true) {
+            return;
+        }
         try {
-            String dotBracket = dotBracketField.getText().trim();
+            String dotBracket = "";//dotBracketField.getText().trim();
             if (!dotBracket.isEmpty()) {
                 boolean ok = updateDotBracket(dotBracket);
                 if (ok) {
@@ -440,11 +750,12 @@ public class RNASSViewController implements Initializable, StageBasedController,
         if ((iPos < 0) || (jPos < 0) || (iPos == jPos)) {
             return;
         }
-        String dotBracket = dotBracketField.getText();
+        String dotBracket = "";//dotBracketField.getText();
         if (dotBracket.isBlank()) {
-            dotBracket = Molecule.getActive().getDotBracket();
+            Molecule molecule = Molecule.getActive();
+            dotBracket = molecule.getDotBracket();
             if (dotBracket.isBlank()) {
-                initWithAllDots();
+                initWithAllDots(molecule);
                 dotBracket = Molecule.getActive().getDotBracket();
             }
         }
@@ -535,7 +846,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
             molecule.setDotBracket(newDotBracket);
 
             if (molecule.getDotBracket().isEmpty()) {
-                initWithAllDots();
+                initWithAllDots(molecule);
             }
             String dotBracket = molecule.getDotBracket();
             if (dotBracket.isEmpty()) {
@@ -556,7 +867,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
     public void clearSS() {
         dotBracketPane.getChildren().clear();
         ssViewer.clear();
-        dotBracketField.clear();
+        //  dotBracketField.clear();
     }
 
     @FXML
@@ -639,10 +950,16 @@ public class RNASSViewController implements Initializable, StageBasedController,
             }
             String sequence = seqBuilder.toString();
             try {
-                double threshold = thresholdSlider.getValue();
-                ssPredictor.predict(sequence, threshold, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
-                ssViewer.setSSPredictor(ssPredictor);
-                ssPredictor.bipartiteMatch(threshold, 0.1, 20);
+                double gamma = gammaSlider.getValue();
+                if (true) {
+                    ssPredictor.predictThermo(sequence, gamma);
+                    ssViewer.setSSPredictor(ssPredictor);
+                    ssPredictor.maximumMatch(0.05, gamma);
+                } else {
+                    ssPredictor.predict(sequence, gamma, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
+                    ssViewer.setSSPredictor(ssPredictor);
+                    ssPredictor.bipartiteMatch(gamma, 0.1, 20);
+                }
                 updateSSChoiceBox();
                 showSS(ssList.getFirst());
             } catch (IllegalArgumentException | InvalidMoleculeException e) {
@@ -653,10 +970,15 @@ public class RNASSViewController implements Initializable, StageBasedController,
     }
 
     void updateThreshold() {
-        if ((ssPredictor != null) && !thresholdSlider.isValueChanging()) {
-            double threshold = thresholdSlider.getValue();
-            ssPredictor.updateBasePairs(threshold, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
-            ssPredictor.bipartiteMatch(threshold, 0.1, 20);
+        if ((ssPredictor != null) && !gammaSlider.isValueChanging()) {
+            double gamma = gammaSlider.getValue();
+            if (true) {
+                ssPredictor.maximumMatch(0.05, gamma);
+            } else {
+                ssPredictor.updateBasePairs(gamma, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
+                ssPredictor.bipartiteMatch(gamma, 0.1, 20);
+
+            }
             updateSSChoiceBox();
             try {
                 showSS(ssList.getFirst());
@@ -705,6 +1027,32 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssSpinner.getValueFactory().valueProperty().addListener(e -> showSelectedSS());
     }
 
+    void setupSeqSpinner() {
+        seqSpinner.setDisable(true);
+        seqSpinner.getEditor().getContextMenu().getItems().clear();
+        seqSpinner.getEditor().setOnContextMenuRequested(e -> updateSeqContextMenu());
+        seqSpinner.getValueFactory().setValue(dbnEntries.getFirst());
+        seqSpinner.setDisable(false);
+        seqSpinner.getValueFactory().valueProperty().addListener(e -> showSelectedSeq());
+
+    }
+
+    void updateSeqContextMenu() {
+        seqSpinner.getEditor().getContextMenu().getItems().clear();
+        for (DbnParser.DbnEntry dbnEntry : dbnEntries) {
+            MenuItem item = new MenuItem(dbnEntry.name());
+            item.setOnAction(e -> seqSpinner.getValueFactory().setValue(dbnEntry));
+            seqSpinner.getEditor().getContextMenu().getItems().add(item);
+        }
+    }
+
+    void showSelectedSeq() {
+        DbnParser.DbnEntry dbnEntry = seqSpinner.getValue();
+        MoleculeFactory.clearAllMolecules();
+        MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+        setDB(dbnEntry.dotBracket());
+    }
+
     void showSelectedSS() {
         SecondaryStructureEntry secondaryStructureEntry = ssSpinner.getValue();
         if (secondaryStructureEntry != null) {
@@ -727,7 +1075,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         if (molecule != null) {
             final String dotBracket;
             if ((ssPredictor != null) && (secondaryStructureEntry.type == SSOrigin.PRED || secondaryStructureEntry.type == SSOrigin.BOTH)) {
-                Set<SSPredictor.BasePairProbability> basePairsExt = ssPredictor.getExtentBasePairs(secondaryStructureEntry.pIindex).basePairsSet();
+                Set<BasePairProbability> basePairsExt = ssPredictor.getExtentBasePairs(secondaryStructureEntry.pIindex).basePairsSet();
                 dotBracket = ssPredictor.getDotBracket(basePairsExt);
             } else {
                 dotBracket = secondaryStructureEntry.dotBracket;
@@ -843,4 +1191,85 @@ public class RNASSViewController implements Initializable, StageBasedController,
         }
     }
 
+    void updateLinearity() {
+        if ((ssPredictor != null) && !linearitySlider.isValueChanging()) {
+            ssViewer.setLinearityWeight();
+        }
+    }
+
+    void updateInitAngle() {
+        ssViewer.setInitAngle();
+    }
+
+    boolean parseValueLines(Molecule molecule, List<String> lines, boolean colorMode) {
+        boolean header = false;
+        String sepChar = " +";
+        int resField = -1;
+        int valueField = -1;
+        int colorField = -1;
+        for (String line : lines) {
+            if (!header) {
+                if (line.contains("\t")) {
+                    sepChar = "\t";
+                }
+                String[] fields = line.split(sepChar);
+                int i = 0;
+                for (String field : fields) {
+                    if (field.equalsIgnoreCase("residue")) {
+                        resField = i;
+                    } else if (field.equalsIgnoreCase("value")) {
+                        valueField = i;
+                    } else if (field.equalsIgnoreCase("color")) {
+                        colorField = i;
+                    }
+                    i++;
+                }
+                if (resField == -1) {
+                    GUIUtils.warn("Value/Color reader", "No residue field");
+                    return false;
+                }
+                if ((valueField == -1) && !colorMode) {
+                    GUIUtils.warn("Value reader", "No value field");
+                    return false;
+                }
+                if ((colorField == -1) && colorMode) {
+                    GUIUtils.warn("Color reader", "No color field");
+                    return false;
+                }
+                header = true;
+            } else {
+                String[] fields = line.split(sepChar);
+                String resNum = fields[resField];
+                Residue residue = molecule.getPolymers().getFirst().getResidue(resNum);
+
+                if (colorMode) {
+                    Color color = Color.valueOf(fields[colorField]);
+                    residue.setPropertyObject("color", color);
+                } else {
+                    double value = Double.parseDouble(fields[valueField]);
+                    residue.setPropertyObject("value", value);
+                }
+            }
+        }
+        return true;
+    }
+
+    void loadColorValues(boolean colorMode) {
+        Molecule molecule = Molecule.getActive();
+        FileChooser fileChooser = new FileChooser();
+        File file = fileChooser.showOpenDialog(null);
+        if (file != null) {
+            try {
+                List<String> lines = Files.readAllLines(file.toPath());
+                boolean ok = parseValueLines(molecule, lines, colorMode);
+                if (ok) {
+                    setColorMode(colorMode ? SSViewer.ColorMode.RESIDUE : SSViewer.ColorMode.VALUE);
+                }
+            } catch (IOException e) {
+                ExceptionDialog exceptionDialog = new ExceptionDialog(e);
+                exceptionDialog.showAndWait();
+            }
+
+        }
+    }
 }
