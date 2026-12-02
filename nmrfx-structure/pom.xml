@@ -62,6 +62,10 @@
             <artifactId>biojava-core</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.biojava</groupId>
             <artifactId>biojava-alignment</artifactId>
         </dependency>
