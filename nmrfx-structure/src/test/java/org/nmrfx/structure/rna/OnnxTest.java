@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import ai.onnxruntime.*;
+import org.junit.Assert;
 import org.junit.Test;
 import org.nmrfx.structure.rna.thermo.RnaPartition;
 
@@ -20,8 +21,9 @@ public class OnnxTest {
     int nCols = 512;
     String rnaTokens = "AUGC";
 
-    record bpp(long[][] index, float[][] probs){}
+    record bpp(long[][] index, float[][] values){}
     record input(long[][] seq, long[] length, long[] starts){}
+    record allInputs(long[][] seq, long[] length, long[] starts, long[][] index, float[][] values){}
 
     bpp loadBppFile(String testFile) {
         try (BufferedReader reader = new BufferedReader(new FileReader(testFile))) {
@@ -58,17 +60,34 @@ public class OnnxTest {
         }
     }
 
-    input loadInputs(String inputFile) {
+    bpp bppToArray(List<BasePairProbability> basePairProbabilities){
+        long[][] indexArr = new long[1][basePairProbabilities.size()];
+        float[][] probArr = new float[1][basePairProbabilities.size()];
+        float[] probabilities = new float[basePairProbabilities.size()];
+        long[] indices = new long[basePairProbabilities.size()];
+        for (int i = 0; i < basePairProbabilities.size(); i++) {
+            BasePairProbability prob = basePairProbabilities.get(i);
+            probabilities[i] = (float) prob.probability();
+            indices[i] = (long) prob.r() * nCols + prob.c();
+        }
+        indexArr[0] = indices;
+        probArr[0] = probabilities;
+        return new OnnxTest.bpp(indexArr, probArr);
+    }
+
+    allInputs loadInputs(String inputFile) {
         try (BufferedReader reader = new BufferedReader(new FileReader(inputFile))) {
             String line;
             List<long[]> sequences = new ArrayList<>();
             List<Long> lengths = new ArrayList<>();
+            OnnxTest.bpp prob = null;
             while ((line = reader.readLine()) != null) {
                 String[] items = line.split(";");
                 String seq = items[0];
                 RnaPartition.PairEnergyResult pairEnergyResult = RnaPartition.fold(seq);
                 List<BasePairProbability> basePairProbabilities = pairEnergyResult.pairs(1.0e-3);
-                System.out.println(basePairProbabilities);
+                prob = bppToArray(basePairProbabilities);
+
                 long[] tokenized = new long[nCols];
                 for (int i = 0; i < seq.length(); i++) {
                     tokenized[i] = rnaTokens.indexOf(seq.charAt(i)) + 2;
@@ -79,7 +98,8 @@ public class OnnxTest {
             }
             long[][] seqArr = sequences.toArray(new long[0][0]);
             long[] lenArr = lengths.stream().mapToLong(Long::intValue).toArray();
-            return new OnnxTest.input(seqArr, lenArr, new long[lenArr.length]);
+            Assert.assertNotNull(prob);
+            return new OnnxTest.allInputs(seqArr, lenArr, new long[lenArr.length], prob.index, prob.values);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
@@ -91,14 +111,14 @@ public class OnnxTest {
         var baseSession = env.createSession("/Users/ellenkoag/nmrfx_models/baseModel.onnx", new OrtSession.SessionOptions());
         var ftSession = env.createSession("/Users/ellenkoag/nmrfx_models/finetuneModel.onnx", new OrtSession.SessionOptions());
 
-        input inputs = loadInputs("/Users/ellenkoag/ss-data/PDB.test");
+        allInputs inputs = loadInputs("/Users/ellenkoag/ss-data/PDB.test");
         bpp bppValues = loadBppFile("/Users/ellenkoag/ss-data/PDB.test.bpp");
 
         var seqInput = OnnxTensor.createTensor(env, inputs.seq);
         var lenInput = OnnxTensor.createTensor(env, inputs.length);
         var startsInput = OnnxTensor.createTensor(env, inputs.starts);
         var bppIndex = OnnxTensor.createTensor(env, bppValues.index);
-        var bppProb = OnnxTensor.createTensor(env, bppValues.probs);
+        var bppProb = OnnxTensor.createTensor(env, bppValues.values);
 
         var baseInput = Map.of("input_ids", seqInput);
 

@@ -1,5 +1,6 @@
 package org.nmrfx.analyst.gui.molecule3D;
 
+import ai.onnxruntime.OrtException;
 import atlantafx.base.theme.Styles;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -930,16 +931,16 @@ public class RNASSViewController implements Initializable, StageBasedController,
             ssPredictor = new SSPredictor();
             String rnaModelDir = PreferencesController.getRNAModelDirectory();
             boolean noModelDir = rnaModelDir.isEmpty();
-            if (noModelDir || !rnaModelDir.endsWith(MODEL_VERSION)) {
-                if (!browseOrFetch(noModelDir)) {
-                    return;
-                }
-            } else {
-                SSPredictor.setModelFile(rnaModelDir);
-            }
-            if (!ssPredictor.hasValidModelFile() && !browseOrFetch(false)) {
-                return;
-            }
+//            if (noModelDir || !rnaModelDir.endsWith(MODEL_VERSION)) {
+//                if (!browseOrFetch(noModelDir)) {
+//                    return;
+//                }
+//            } else {
+//                SSPredictor.setModelFile(rnaModelDir);
+//            }
+//            if (!ssPredictor.hasValidModelFile() && !browseOrFetch(false)) {
+//                return;
+//            }
             StringBuilder seqBuilder = new StringBuilder();
             for (Polymer polymer : molecule.getPolymers()) {
                 if (polymer.isRNA()) {
@@ -951,20 +952,22 @@ public class RNASSViewController implements Initializable, StageBasedController,
             String sequence = seqBuilder.toString();
             try {
                 double gamma = gammaSlider.getValue();
-                if (true) {
+                if (false) {
                     ssPredictor.predictThermo(sequence, gamma);
                     ssViewer.setSSPredictor(ssPredictor);
                     ssPredictor.maximumMatch(0.05, gamma);
                 } else {
-                    ssPredictor.predict(sequence, gamma, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
+                    ssPredictor.predictTorch(sequence, gamma);
                     ssViewer.setSSPredictor(ssPredictor);
-                    ssPredictor.bipartiteMatch(gamma, 0.1, 20);
+                    ssPredictor.maximumMatch(0.05, gamma);
                 }
                 updateSSChoiceBox();
                 showSS(ssList.getFirst());
             } catch (IllegalArgumentException | InvalidMoleculeException e) {
                 ExceptionDialog exceptionDialog = new ExceptionDialog(e);
                 exceptionDialog.showAndWait();
+            } catch (OrtException e) {
+                throw new RuntimeException(e);
             }
         }
     }

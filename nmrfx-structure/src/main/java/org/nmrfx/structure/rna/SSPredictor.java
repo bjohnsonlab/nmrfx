@@ -18,6 +18,7 @@ import org.tensorflow.types.TInt32;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.*;
 import java.util.*;
 import ai.onnxruntime.*;
@@ -43,9 +44,14 @@ public class SSPredictor {
     List<BasePairsMatching> extentBasePairsList = new ArrayList<>();
     String rnaSequence;
     int delta = 4;
+    int nCols = 512;
 
     static SavedModelBundle graphModel;
     static String modelFilePath = null;
+
+    static OrtEnvironment env = null;
+    static OrtSession baseSession;
+    static OrtSession ftSession;
 
     public record BasePairsMatching(double value, Set<BasePairProbability> basePairsSet)
             implements Comparable<BasePairsMatching> {
@@ -83,7 +89,7 @@ public class SSPredictor {
             if (!file.exists()) {
                 return false;
             }
-            PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:saved_model.pb");
+            PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:baseModel.onnx");
             try (DirectoryStream<Path> paths = Files.newDirectoryStream(file.toPath())) {
                 for (Path path : paths) {
                     if (matcher.matches(path.getFileName())) {
@@ -106,6 +112,32 @@ public class SSPredictor {
                 graphModel = SavedModelBundle.load(modelFilePath, "serve");
             } catch (Exception e) {
                 throw new IllegalArgumentException("Unable to load model. File may be corrupt.");
+            }
+        }
+    }
+
+    public static void getOnnxSession() throws OrtException {
+        env = OrtEnvironment.getEnvironment();
+        try (OrtSession.SessionOptions opts = new OrtSession.SessionOptions()) {
+            opts.setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR); // ignore shape warnings
+            String homeDirPath = System.getProperty("user.home");
+            Path path = Path.of(homeDirPath, "nmrfx_models", "baseModel.onnx");
+            File file = path.toFile();
+            if (file.exists()) {
+                baseSession = env.createSession(file.toString(), opts);
+            } else {
+                throw new IllegalArgumentException("base model file not found in classpath");
+            }
+        }
+        try (OrtSession.SessionOptions opts = new OrtSession.SessionOptions()) {
+            opts.setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR); // ignore shape warnings
+            String homeDirPath = System.getProperty("user.home");
+            Path path = Path.of(homeDirPath, "nmrfx_models", "finetuneModel.onnx");
+            File file = path.toFile();
+            if (file.exists()) {
+                ftSession = env.createSession(file.toString(), opts);
+            } else {
+                throw new IllegalArgumentException("finetune model file not found in classpath");
             }
         }
     }
@@ -152,10 +184,68 @@ public class SSPredictor {
             tensorDataOpt.ifPresent(tensorData -> {
                 TFloat32 output = (TFloat32) tensorData;
                 int seqLen = rnaSequence.length();
-                setPredictions(rnaSequence, seqLen, nCols, output, threshold);
+                //setPredictions(rnaSequence, seqLen, nCols, output, threshold);
             });
 
     }}
+
+    record bppInputs(long[][] indices, float[][] values){}
+
+    bppInputs bppToArray(List<BasePairProbability> basePairProbabilities){
+        long[][] indexArr = new long[1][basePairProbabilities.size()];
+        float[][] probArr = new float[1][basePairProbabilities.size()];
+        float[] probabilities = new float[basePairProbabilities.size()];
+        long[] indices = new long[basePairProbabilities.size()];
+        for (int i = 0; i < basePairProbabilities.size(); i++) {
+            BasePairProbability prob = basePairProbabilities.get(i);
+            probabilities[i] = (float) prob.probability();
+            indices[i] = (long) prob.r() * nCols + prob.c();
+        }
+        indexArr[0] = indices;
+        probArr[0] = probabilities;
+        return new bppInputs(indexArr, probArr);
+    }
+
+    public void predictTorch(String rnaSequence, double threshold) throws OrtException {
+        if (env == null) {
+            getOnnxSession();
+        }
+        this.rnaSequence = rnaSequence;
+        String rnaTokens = "AUGC";
+        long[][] seqArr = new long[1][nCols];
+        long[] lenArr = new long[]{rnaSequence.length()};
+        long[] tokenized = new long[nCols];
+        for (int i = 0; i < rnaSequence.length(); i++) {
+            tokenized[i] = rnaTokens.indexOf(rnaSequence.charAt(i)) + 2;
+        }
+        seqArr[0] = tokenized;
+        RnaPartition.PairEnergyResult pairEnergyResult = RnaPartition.fold(rnaSequence);
+        List<BasePairProbability> basePairProbabilities = pairEnergyResult.pairs(1.0e-3);
+        bppInputs bppArr = bppToArray(basePairProbabilities);
+
+        var seqInput = OnnxTensor.createTensor(env, seqArr);
+        var lenInput = OnnxTensor.createTensor(env, lenArr);
+        var startsInput = OnnxTensor.createTensor(env, new long[1]);
+        var bppIndex = OnnxTensor.createTensor(env, bppArr.indices);
+        var bppProb = OnnxTensor.createTensor(env, bppArr.values);
+
+        var baseInput = Map.of("input_ids", seqInput);
+
+        try(var output = baseSession.run(baseInput)) {
+            var ftInputs = Map.of(
+                    "encoded_tokens", OnnxTensor.createTensor(env, output.get(0).getValue()),
+                    "seq", seqInput,
+                    "len", lenInput,
+                    "starts", startsInput,
+                    "bpp_index", bppIndex,
+                    "bpp_value", bppProb);
+            try( var result = ftSession.run(ftInputs)){
+                float[][] prediction = (float[][]) result.get(0).getValue();
+                setPredictions(rnaSequence, rnaSequence.length(), prediction, threshold);
+            }
+        }
+
+    }
 
     // end pairs are not always predicted correctly
     void fixEnd(String rnaSequence, int seqLen, double limit) {
@@ -206,14 +296,14 @@ public class SSPredictor {
         updateBasePairs(threshold, predictPseudoKnots, requireCanonical);
     }
 
-    private void setPredictions(String rnaSequence, int seqLen, int nCols, TFloat32 tensor0, double threshold) {
+    private void setPredictions(String rnaSequence, int seqLen, float[][] torchPred, double threshold) {
         savedPredictions = new double[seqLen][seqLen];
         predictions = new double[seqLen][seqLen];
         double maxPred = 1.0e-6;
         for (int r = 0; r < seqLen; r++) {
             for (int c = r + delta; c < seqLen; c++) {
                 int index = getIndex(r, c, nCols, delta);
-                savedPredictions[r][c] = tensor0.getFloat(0, index);
+                savedPredictions[r][c] = torchPred[0][index];
                 maxPred = Math.max(maxPred, savedPredictions[r][c]);
             }
         }
