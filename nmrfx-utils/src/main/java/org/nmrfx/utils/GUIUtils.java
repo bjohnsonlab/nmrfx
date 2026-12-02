@@ -511,7 +511,7 @@ public class GUIUtils {
     }
 
     public static Button pasteItemButton() {
-        return GUIUtils.iconButton(CONTENT_PASTE, "Paste");
+        return GUIUtils.iconButton(Feather.CLIPBOARD, "Paste");
     }
     public static Button addItemButton() {
         return GUIUtils.iconButton(Feather.PLUS, null);
