@@ -80,6 +80,8 @@ public class RNASSViewController implements Initializable, StageBasedController,
     @FXML
     Slider gammaSlider;
     @FXML
+    Slider blendSlider;
+    @FXML
     TextField thresholdField;
     @FXML
     Slider linearitySlider;
@@ -245,7 +247,6 @@ public class RNASSViewController implements Initializable, StageBasedController,
         GUIUtils.bindSliderField(gammaSlider, thresholdField, "#.##");
         gammaSlider.setValue(0.5);
 
-
         GUIUtils.bindSliderField(linearitySlider, linerarityField, "#.#");
         linearitySlider.setValue(1.0);
         linearitySlider.valueProperty().bindBidirectional(ssViewer.linearityProp);
@@ -310,6 +311,12 @@ public class RNASSViewController implements Initializable, StageBasedController,
                 updateThreshold();
             }
         });
+        blendSlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
+            if (!isChanging) {
+                updateBlend();
+            }
+        });
+
         linearitySlider.valueChangingProperty().addListener((obs, wasChanging, isChanging) -> {
             if (!isChanging) {
                 updateLinearity();
@@ -484,15 +491,15 @@ public class RNASSViewController implements Initializable, StageBasedController,
                     setupSeqSpinner();
 
                 } else if (RNAConnectionTable.isValidCtFile(path)) {
-                     var dbnOpt = RNAConnectionTable.parseFile(path);
-                     if (dbnOpt.isPresent()) {
-                         DbnParser.DbnEntry dbnEntry = dbnOpt.get();
-                         MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
-                         setDB(dbnEntry.dotBracket());
-                         dbnEntries.clear();
-                         dbnEntries.add(dbnEntry);
-                         setupSeqSpinner();
-                     }
+                    var dbnOpt = RNAConnectionTable.parseFile(path);
+                    if (dbnOpt.isPresent()) {
+                        DbnParser.DbnEntry dbnEntry = dbnOpt.get();
+                        MoleculeMenuActions.addEntity("RNA", dbnEntry.sequence(), dbnEntry.name(), "A");
+                        setDB(dbnEntry.dotBracket());
+                        dbnEntries.clear();
+                        dbnEntries.add(dbnEntry);
+                        setupSeqSpinner();
+                    }
                 } else if (DbnParser.isValidDbnFile(path)) {
                     List<DbnParser.DbnEntry> fileEntries = DbnParser.parseFile(path);
                     if (!fileEntries.isEmpty()) {
@@ -952,15 +959,12 @@ public class RNASSViewController implements Initializable, StageBasedController,
             String sequence = seqBuilder.toString();
             try {
                 double gamma = gammaSlider.getValue();
-                if (false) {
-                    ssPredictor.predictThermo(sequence, gamma);
-                    ssViewer.setSSPredictor(ssPredictor);
-                    ssPredictor.maximumMatch(0.05, gamma);
-                } else {
-                    ssPredictor.predictTorch(sequence, gamma);
-                    ssViewer.setSSPredictor(ssPredictor);
-                    ssPredictor.maximumMatch(0.05, gamma);
-                }
+                double threshold = 0.05;
+                double blend = blendSlider.getValue();
+                ssPredictor.predictTorch(sequence, threshold, blend);
+                ssViewer.setSSPredictor(ssPredictor);
+                ssPredictor.maximumMatch(0.05, gamma);
+
                 updateSSChoiceBox();
                 showSS(ssList.getFirst());
             } catch (IllegalArgumentException | InvalidMoleculeException e) {
@@ -978,7 +982,9 @@ public class RNASSViewController implements Initializable, StageBasedController,
             if (true) {
                 ssPredictor.maximumMatch(0.05, gamma);
             } else {
-                ssPredictor.updateBasePairs(gamma, pseudoKnotCheckBox.isSelected(), canonicalCheckBox.isSelected());
+                double blend = blendSlider.getValue();
+                ssPredictor.updateBasePairs(gamma, pseudoKnotCheckBox.isSelected(),
+                        canonicalCheckBox.isSelected(), blend);
                 ssPredictor.bipartiteMatch(gamma, 0.1, 20);
 
             }
@@ -993,6 +999,21 @@ public class RNASSViewController implements Initializable, StageBasedController,
         }
     }
 
+    void updateBlend() {
+        if ((ssPredictor != null) && !blendSlider.isValueChanging()) {
+            double blend = blendSlider.getValue();
+            double gamma = gammaSlider.getValue();
+            ssPredictor.updateBasePairs(gamma, pseudoKnotCheckBox.isSelected(),
+                    canonicalCheckBox.isSelected(), blend);
+        }
+        updateSSChoiceBox();
+        try {
+            showSS(ssList.getFirst());
+        } catch (IllegalArgumentException | InvalidMoleculeException e) {
+            ExceptionDialog exceptionDialog = new ExceptionDialog(e);
+            exceptionDialog.showAndWait();
+        }
+    }
 
     void updateSSChoiceBox() {
         ssList.clear();

@@ -29,7 +29,8 @@ public class SSPredictor {
 
     static final Random random = new Random();
     public static final Set<String> validBPs = Set.of("GC", "CG", "AU", "UA", "GU", "UG");
-    double[][] savedPredictions;
+    double[][] savedThermoPredictions;
+    double[][] savedTorchPredictions;
     double[][] predictions;
     Map<BPKey, BPRegion> regionsMap = new HashMap<>();
     List<BPRegion> regionsList = new ArrayList<>();
@@ -146,67 +147,30 @@ public class SSPredictor {
         return r * nCols - (r - 1) * (r - 1 + 1) / 2 + c - d - r * (d + 1);
     }
 
-    public void predictThermo(String rnaSequence, double threshold) {
+    public RnaPartition.PairEnergyResult predictThermo(String rnaSequence, double threshold) {
         this.rnaSequence = rnaSequence;
         this.predictPseudoKnots = false;
         this.requireCanonical = true;
         threshold = Math.max(1.0e-32, threshold);
         RnaPartition.PairEnergyResult result = RnaPartition.fold(rnaSequence);
-        setPredictions(rnaSequence, rnaSequence.length(), result.probabilities(), threshold);
+        setThermoPredictions(rnaSequence.length(), result.probabilities(), threshold);
+        return result;
     }
-
-    public void predict(String rnaSequence, double threshold1, boolean predictPseudoKnots, boolean requireCanonical) {
-        this.rnaSequence = rnaSequence;
-        this.predictPseudoKnots = predictPseudoKnots;
-        this.requireCanonical = requireCanonical;
-        if (graphModel == null) {
-            load();
-        }
-        double threshold = Math.max(1.0e-2, threshold1);
-        String rnaTokens = "AUGC";
-        int nCols = 512;
-        int[] tokenized = new int[nCols];
-        for (int i = 0; i < rnaSequence.length(); i++) {
-            tokenized[i] = rnaTokens.indexOf(rnaSequence.charAt(i)) + 2;
-        }
-        var inputTF = TInt32.vectorOf(tokenized);
-        var matrix1 = NdArrays.ofInts(Shape.of(1, nCols));
-        var lenInput = NdArrays.ofInts(Shape.of(1));
-        lenInput.setInt(rnaSequence.length(), 0);
-        matrix1.set(inputTF, 0);
-        Map<String, Tensor> inputs = new HashMap<>();
-        var input1 = TInt32.tensorOf(matrix1);
-        var input2 = TInt32.tensorOf(lenInput);
-        inputs.put("seq", input1);
-        inputs.put("len", input2);
-        try (Result tensor0 = graphModel.function("serving_default").call(inputs)) {
-            var tensorDataOpt = tensor0.get("output_0");
-            tensorDataOpt.ifPresent(tensorData -> {
-                TFloat32 output = (TFloat32) tensorData;
-                int seqLen = rnaSequence.length();
-                //setPredictions(rnaSequence, seqLen, nCols, output, threshold);
-            });
-
-    }}
 
     record bppInputs(long[][] indices, float[][] values){}
 
     bppInputs bppToArray(List<BasePairProbability> basePairProbabilities){
         long[][] indexArr = new long[1][basePairProbabilities.size()];
         float[][] probArr = new float[1][basePairProbabilities.size()];
-        float[] probabilities = new float[basePairProbabilities.size()];
-        long[] indices = new long[basePairProbabilities.size()];
         for (int i = 0; i < basePairProbabilities.size(); i++) {
             BasePairProbability prob = basePairProbabilities.get(i);
-            probabilities[i] = (float) prob.probability();
-            indices[i] = (long) prob.r() * nCols + prob.c();
+            probArr[0][i] = (float) prob.probability();
+            indexArr[0][i] = (long) prob.r() * nCols + prob.c();
         }
-        indexArr[0] = indices;
-        probArr[0] = probabilities;
         return new bppInputs(indexArr, probArr);
     }
 
-    public void predictTorch(String rnaSequence, double threshold) throws OrtException {
+    public void predictTorch(String rnaSequence, double threshold, double blend) throws OrtException {
         if (env == null) {
             getOnnxSession();
         }
@@ -214,12 +178,10 @@ public class SSPredictor {
         String rnaTokens = "AUGC";
         long[][] seqArr = new long[1][nCols];
         long[] lenArr = new long[]{rnaSequence.length()};
-        long[] tokenized = new long[nCols];
         for (int i = 0; i < rnaSequence.length(); i++) {
-            tokenized[i] = rnaTokens.indexOf(rnaSequence.charAt(i)) + 2;
+            seqArr[0][i] = rnaTokens.indexOf(rnaSequence.charAt(i)) + 2;
         }
-        seqArr[0] = tokenized;
-        RnaPartition.PairEnergyResult pairEnergyResult = RnaPartition.fold(rnaSequence);
+        RnaPartition.PairEnergyResult pairEnergyResult = predictThermo(rnaSequence, threshold);
         List<BasePairProbability> basePairProbabilities = pairEnergyResult.pairs(1.0e-3);
         bppInputs bppArr = bppToArray(basePairProbabilities);
 
@@ -241,7 +203,7 @@ public class SSPredictor {
                     "bpp_value", bppProb);
             try( var result = ftSession.run(ftInputs)){
                 float[][] prediction = (float[][]) result.get(0).getValue();
-                setPredictions(rnaSequence, rnaSequence.length(), prediction, threshold);
+                setTorchPredictions(rnaSequence, rnaSequence.length(), prediction, threshold, blend);
             }
         }
 
@@ -254,24 +216,24 @@ public class SSPredictor {
         char rChar = rnaSequence.charAt(r);
         char cChar = rnaSequence.charAt(c);
         String bp = rChar + String.valueOf(cChar);
-        double thisP = savedPredictions[r][c];
+        double thisP = savedTorchPredictions[r][c];
         if ((thisP < limit) && validBPs.contains(bp)) {
-            double nextP = savedPredictions[r + 1][c - 1];
+            double nextP = savedTorchPredictions[r + 1][c - 1];
             if (thisP < nextP) {
-                savedPredictions[r][c] = nextP;
+                savedTorchPredictions[r][c] = nextP;
             }
         }
 
     }
 
-    private void setPredictions(String rnaSequence, int seqLen,  double[][] thermoPredictions, double threshold) {
-        savedPredictions = new double[seqLen][seqLen];
+    private void setThermoPredictions(int seqLen,  double[][] thermoPredictions, double threshold) {
+        savedThermoPredictions = new double[seqLen][seqLen];
         predictions = new double[seqLen][seqLen];
         double maxPred = 1.0e-6;
         for (int r = 0; r < seqLen; r++) {
             for (int c = 0;c < seqLen;c++) {
-                savedPredictions[r][c] = thermoPredictions[r][c];
-                maxPred = Math.max(maxPred, savedPredictions[r][c]);
+                savedThermoPredictions[r][c] = thermoPredictions[r][c];
+                maxPred = Math.max(maxPred, savedThermoPredictions[r][c]);
             }
         }
         double scale = 1.0;
@@ -283,28 +245,28 @@ public class SSPredictor {
             int imax = 0;
             double smax = Double.NEGATIVE_INFINITY;
             for (int c = 0;c < seqLen;c++) {
-                sum += savedPredictions[r][c];
-                if (savedPredictions[r][c] > smax) {
+                sum += savedThermoPredictions[r][c];
+                if (savedThermoPredictions[r][c] > smax) {
                     imax = c;
-                    smax = savedPredictions[r][c];
+                    smax = savedThermoPredictions[r][c];
                 }
-                savedPredictions[r][c] *= scale;
-                predictions[r][c] = savedPredictions[r][c];
+                savedThermoPredictions[r][c] *= scale;
+                predictions[r][c] = savedThermoPredictions[r][c];
             }
             System.out.println(r + " " + sum + " " + imax + " " + smax);
         }
-        updateBasePairs(threshold, predictPseudoKnots, requireCanonical);
+        updateBasePairs(threshold, predictPseudoKnots, requireCanonical, 0.0);
     }
 
-    private void setPredictions(String rnaSequence, int seqLen, float[][] torchPred, double threshold) {
-        savedPredictions = new double[seqLen][seqLen];
+    private void setTorchPredictions(String rnaSequence, int seqLen, float[][] torchPred, double threshold, double blend) {
+        savedTorchPredictions = new double[seqLen][seqLen];
         predictions = new double[seqLen][seqLen];
         double maxPred = 1.0e-6;
         for (int r = 0; r < seqLen; r++) {
             for (int c = r + delta; c < seqLen; c++) {
                 int index = getIndex(r, c, nCols, delta);
-                savedPredictions[r][c] = torchPred[0][index];
-                maxPred = Math.max(maxPred, savedPredictions[r][c]);
+                savedTorchPredictions[r][c] = torchPred[0][index];
+                maxPred = Math.max(maxPred, savedTorchPredictions[r][c]);
             }
         }
         double scale = 1.0;
@@ -313,15 +275,15 @@ public class SSPredictor {
         }
         for (int r = 0; r < seqLen; r++) {
             for (int c = r + delta; c < seqLen; c++) {
-                savedPredictions[r][c] *= scale;
+                savedTorchPredictions[r][c] *= scale;
             }
         }
         fixEnd(rnaSequence, seqLen, threshold);
-        getSavedPredictions();
-        updateBasePairs(threshold, predictPseudoKnots, requireCanonical);
+        getSavedPredictions(blend);
+        updateBasePairs(threshold, predictPseudoKnots, requireCanonical, blend);
     }
 
-    private void getSavedPredictions() {
+    private void getSavedPredictions(double blend) {
         int seqLen = predictions.length;
 
         for (int r = 0; r < seqLen; r++) {
@@ -331,18 +293,21 @@ public class SSPredictor {
                 String bp = rChar + String.valueOf(cChar);
                 if (requireCanonical && !validBPs.contains(bp)) {
                     predictions[r][c] = 0.0;
+                } else if (blend == 0.0) {
+                    predictions[r][c] = savedThermoPredictions[r][c];
                 } else {
-                    predictions[r][c] = savedPredictions[r][c];
+                    predictions[r][c] = (blend * savedTorchPredictions[r][c])
+                            + ((1.0 - blend) * savedThermoPredictions[r][c]);
                 }
             }
         }
     }
 
-    public void updateBasePairs(double threshold, boolean predictPseudoKnots, boolean requireCanonical) {
+    public void updateBasePairs(double threshold, boolean predictPseudoKnots, boolean requireCanonical, double blend) {
          threshold = Math.max(1.0e-2, threshold);
         this.predictPseudoKnots = predictPseudoKnots;
         this.requireCanonical = requireCanonical;
-        getSavedPredictions();
+        getSavedPredictions(blend);
         findRegions(threshold);
         int seqLen = predictions.length;
         allBasePairs = new HashMap<>();

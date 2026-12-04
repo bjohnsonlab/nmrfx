@@ -107,6 +107,8 @@
                     <Label text="Enhance Pairing"/>
                     <Slider fx:id="gammaSlider" min="0.25" max="4.0" value="1.0"/>
                     <TextField fx:id="thresholdField" prefWidth="60"/>
+                    <Label text="Blend"/>
+                    <Slider fx:id="blendSlider" min="0.00" max="1.0" value="0.5"/>
                     <Pane prefWidth="10"/>
                     <MenuButton text="Options">
                         <items>
