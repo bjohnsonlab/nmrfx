@@ -952,14 +952,15 @@ public class RNASSViewController implements Initializable, StageBasedController,
             String sequence = seqBuilder.toString();
             try {
                 double gamma = gammaSlider.getValue();
+                double threshold = 0.05;
                 if (false) {
-                    ssPredictor.predictThermo(sequence, gamma);
+                    ssPredictor.predictThermo(sequence, threshold);
                     ssViewer.setSSPredictor(ssPredictor);
-                    ssPredictor.maximumMatch(0.05, gamma);
+                    ssPredictor.maximumMatch(threshold, gamma);
                 } else {
-                    ssPredictor.predictTorch(sequence, gamma);
+                    ssPredictor.predictTorch(sequence, threshold);
                     ssViewer.setSSPredictor(ssPredictor);
-                    ssPredictor.maximumMatch(0.05, gamma);
+                    ssPredictor.maximumMatch(threshold, gamma);
                 }
                 updateSSChoiceBox();
                 showSS(ssList.getFirst());

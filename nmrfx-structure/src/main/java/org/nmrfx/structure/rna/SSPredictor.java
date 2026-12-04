@@ -18,7 +18,6 @@ import org.tensorflow.types.TInt32;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.*;
 import java.util.*;
 import ai.onnxruntime.*;
@@ -26,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class SSPredictor {
     private static final Logger log = LoggerFactory.getLogger(SSPredictor.class);
+    static boolean noSink = true;
 
     static final Random random = new Random();
     public static final Set<String> validBPs = Set.of("GC", "CG", "AU", "UA", "GU", "UG");
@@ -132,7 +132,8 @@ public class SSPredictor {
         try (OrtSession.SessionOptions opts = new OrtSession.SessionOptions()) {
             opts.setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR); // ignore shape warnings
             String homeDirPath = System.getProperty("user.home");
-            Path path = Path.of(homeDirPath, "nmrfx_models", "finetuneModel.onnx");
+            String modelPath = noSink ? "finetuneModel_noSink.onnx" : "finetuneModel.onnx";
+            Path path = Path.of(homeDirPath, "nmrfx_models", modelPath);
             File file = path.toFile();
             if (file.exists()) {
                 ftSession = env.createSession(file.toString(), opts);
@@ -240,8 +241,13 @@ public class SSPredictor {
                     "bpp_index", bppIndex,
                     "bpp_value", bppProb);
             try( var result = ftSession.run(ftInputs)){
-                float[][] prediction = (float[][]) result.get(0).getValue();
-                setPredictions(rnaSequence, rnaSequence.length(), prediction, threshold);
+                if (!noSink) {
+                    float[][] prediction = (float[][]) result.get(0).getValue();
+                    setPredictions(rnaSequence, rnaSequence.length(), prediction, threshold);
+                } else {
+                    float[][][] prediction = (float[][][]) result.get(0).getValue();
+                    setPredictionsForSinkhorn(rnaSequence, rnaSequence.length(), prediction[0], threshold);
+                }
             }
         }
 
@@ -307,6 +313,40 @@ public class SSPredictor {
                 maxPred = Math.max(maxPred, savedPredictions[r][c]);
             }
         }
+        double scale = 1.0;
+        if (((maxPred > 1.0e-6) && maxPred < 0.9)) {
+            scale = 0.9 / maxPred;
+        }
+        for (int r = 0; r < seqLen; r++) {
+            for (int c = r + delta; c < seqLen; c++) {
+                savedPredictions[r][c] *= scale;
+            }
+        }
+        fixEnd(rnaSequence, seqLen, threshold);
+        getSavedPredictions();
+        updateBasePairs(threshold, predictPseudoKnots, requireCanonical);
+    }
+
+    private void setPredictionsForSinkhorn(String rnaSequence, int seqLen, float[][] torchPred, double threshold) {
+        savedPredictions = new double[seqLen][seqLen];
+        double[][] logits = new double[seqLen][seqLen];
+        predictions = new double[seqLen][seqLen];
+        double maxPred = 1.0e-6;
+        for (int r = 0; r < seqLen; r++) {
+            for (int c = 0; c < seqLen; c++) {
+                logits[r][c] = torchPred[r][c];
+            }
+        }
+        Sinkhorn sinkhorn  = Sinkhorn.forModel(0.0);
+        var sinkResult = sinkhorn.normalize(logits);
+        double[][] sinkProb = sinkResult.probabilities();
+        for (int r = 0; r < seqLen; r++) {
+            for (int c = r + delta; c < seqLen; c++) {
+                savedPredictions[r][c] = sinkProb[r][c];
+                maxPred = Math.max(maxPred, savedPredictions[r][c]);
+            }
+        }
+
         double scale = 1.0;
         if (((maxPred > 1.0e-6) && maxPred < 0.9)) {
             scale = 0.9 / maxPred;
