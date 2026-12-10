@@ -245,7 +245,7 @@ public class RNASSViewController implements Initializable, StageBasedController,
         ssDisplayCheckBox.setOnAction(e -> ssViewer.resizeWindow());
         mapDisplayCheckBox.setOnAction(e -> ssViewer.resizeWindow());
         GUIUtils.bindSliderField(gammaSlider, thresholdField, "#.##");
-        gammaSlider.setValue(0.5);
+        gammaSlider.setValue(1.0);
 
         GUIUtils.bindSliderField(linearitySlider, linerarityField, "#.#");
         linearitySlider.setValue(1.0);

@@ -1,5 +1,7 @@
 package org.nmrfx.structure.rna.thermo;
 
+import org.nmrfx.structure.rna.BasePairProbability;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,8 +65,8 @@ public final class PartitionSelfTest {
                     }
                     String seq = line.contains(";") ? line.substring(0, line.indexOf(';')) : line;
                     StringBuilder pairs = new StringBuilder();
-                    for (int[] pr : RnaPartition.decodeStructure(RnaPartition.fold(seq).probabilities(), minProb, iterative)) {
-                        pairs.append(pairs.length() > 0 ? "," : "").append(pr[0]).append(',').append(pr[1]);
+                    for (BasePairProbability pr : RnaPartition.decodeStructure(RnaPartition.fold(seq).probabilities(), minProb, iterative)) {
+                        pairs.append(!pairs.isEmpty() ? "," : "").append(pr.r()).append(',').append(pr.c());
                     }
                     out.append(seq).append(';').append(pairs).append('\n');
                 }

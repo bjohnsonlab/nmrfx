@@ -264,7 +264,7 @@ public final class RnaPartition {
      * @param iterative     repeat on the still-unpaired bases
      * @return pairs {r, c} with r < c, 0-based, sorted by r
      */
-    public static List<int[]> decodeStructure(double[][] probabilities, double minProb, boolean iterative) {
+    public static List<BasePairProbability> decodeStructure(double[][] probabilities, double minProb, boolean iterative) {
         int n = probabilities.length;
         double[] unpaired = new double[n];
         for (int i = 0; i < n; i++) {
@@ -276,11 +276,7 @@ public final class RnaPartition {
             }
             unpaired[i] = Math.max(0.0, 1.0 - sum);
         }
-        List<int[]> pairs = new ArrayList<>();
-        for (BasePairProbability bp : decodePartners(probabilities, unpaired, minProb, iterative)) {
-            pairs.add(new int[]{bp.r(), bp.c()});
-        }
-        return pairs;
+        return new ArrayList<>(decodePartners(probabilities, unpaired, minProb, iterative));
     }
 
     /**

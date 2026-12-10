@@ -8,17 +8,10 @@ import org.jgrapht.graph.SimpleWeightedGraph;
 import org.nmrfx.structure.rna.thermo.RnaPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.tensorflow.Result;
-import org.tensorflow.Tensor;
 import org.tensorflow.SavedModelBundle;
-import org.tensorflow.ndarray.NdArrays;
-import org.tensorflow.ndarray.Shape;
-import org.tensorflow.types.TFloat32;
-import org.tensorflow.types.TInt32;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.*;
 import java.util.*;
 import ai.onnxruntime.*;
@@ -260,7 +253,6 @@ public class SSPredictor {
                 savedThermoPredictions[r][c] *= scale;
                 predictions[r][c] = savedThermoPredictions[r][c];
             }
-            System.out.println(r + " " + sum + " " + imax + " " + smax);
         }
         updateBasePairs(threshold, predictPseudoKnots, requireCanonical, 0.0);
     }
@@ -268,23 +260,13 @@ public class SSPredictor {
     private void setTorchPredictions(String rnaSequence, int seqLen, float[][] torchPred, double threshold, double blend) {
         savedTorchPredictions = new double[seqLen][seqLen];
         predictions = new double[seqLen][seqLen];
-        double maxPred = 1.0e-6;
         for (int r = 0; r < seqLen; r++) {
             for (int c = r + delta; c < seqLen; c++) {
                 int index = getIndex(r, c, nCols, delta);
                 savedTorchPredictions[r][c] = torchPred[0][index];
-                maxPred = Math.max(maxPred, savedTorchPredictions[r][c]);
             }
         }
-        double scale = 1.0;
-        if (((maxPred > 1.0e-6) && maxPred < 0.9)) {
-            scale = 0.9 / maxPred;
-        }
-        for (int r = 0; r < seqLen; r++) {
-            for (int c = r + delta; c < seqLen; c++) {
-                savedTorchPredictions[r][c] *= scale;
-            }
-        }
+
         fixEnd(rnaSequence, seqLen, threshold);
         getSavedPredictions(blend);
         updateBasePairs(threshold, predictPseudoKnots, requireCanonical, blend);
@@ -294,7 +276,6 @@ public class SSPredictor {
         savedTorchPredictions = new double[seqLen][seqLen];
         double[][] logits = new double[seqLen][seqLen];
         predictions = new double[seqLen][seqLen];
-        double maxPred = 1.0e-6;
         for (int r = 0; r < seqLen; r++) {
             for (int c = 0; c < seqLen; c++) {
                 logits[r][c] = torchPred[r][c];
@@ -304,21 +285,11 @@ public class SSPredictor {
         var sinkResult = sinkhorn.normalize(logits);
         double[][] sinkProb = sinkResult.probabilities();
         for (int r = 0; r < seqLen; r++) {
-            for (int c = r + delta; c < seqLen; c++) {
+            for (int c = 0; c < seqLen; c++) {
                 savedTorchPredictions[r][c] = sinkProb[r][c];
-                maxPred = Math.max(maxPred, savedTorchPredictions[r][c]);
             }
         }
 
-        double scale = 1.0;
-        if (((maxPred > 1.0e-6) && maxPred < 0.9)) {
-            scale = 0.9 / maxPred;
-        }
-        for (int r = 0; r < seqLen; r++) {
-            for (int c = r + delta; c < seqLen; c++) {
-                savedTorchPredictions[r][c] *= scale;
-            }
-        }
         fixEnd(rnaSequence, seqLen, threshold);
         getSavedPredictions(0.5);
         updateBasePairs(threshold, predictPseudoKnots, requireCanonical, 0.5);
@@ -328,7 +299,7 @@ public class SSPredictor {
         int seqLen = predictions.length;
 
         for (int r = 0; r < seqLen; r++) {
-            for (int c = r + delta; c < seqLen; c++) {
+            for (int c = 0; c < seqLen; c++) {
                 char rChar = rnaSequence.charAt(r);
                 char cChar = rnaSequence.charAt(c);
                 String bp = rChar + String.valueOf(cChar);
@@ -757,9 +728,10 @@ public class SSPredictor {
     }
 
     public void maximumMatch(double threshold, double gamma) {
-       var matches = MatchingDecoder.decodeStructureToBasePairs(predictions, threshold, gamma);
+       //var matches = MatchingDecoder.decodeStructureToBasePairs(predictions, threshold, gamma);
+       var matches = RnaPartition.decodeStructure(predictions, threshold, true);
        extentBasePairsList.clear();
-        double sum = matches.stream().mapToDouble(ebp -> ebp.probability()).sum();
+        double sum = matches.stream().mapToDouble(BasePairProbability::probability).sum();
         Set<BasePairProbability> bpSet = new HashSet<>(matches);
         BasePairsMatching basePairsMatching = new BasePairsMatching(sum, bpSet);
         if (!basePairsMatching.exists(extentBasePairsList)) {
